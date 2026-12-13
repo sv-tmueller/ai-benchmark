@@ -1,0 +1,1417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neuro Racers</title>
+<style>
+  :root {
+    --bg: #0a0e10;
+    --panel: rgba(13, 18, 21, 0.9);
+    --ink: #e8eee9;
+    --dim: #8b9a96;
+    --rule: rgba(255, 255, 255, 0.09);
+    --amber: #ffb224;
+    --mint: #57e39b;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--ink);
+    font: 13px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  }
+  [hidden] { display: none !important; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+  #panel {
+    position: fixed; left: 12px; top: 12px; bottom: 12px; width: 272px;
+    padding: 16px 16px 12px;
+    background: var(--panel);
+    border: 1px solid var(--rule); border-radius: 14px;
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+    display: flex; flex-direction: column; gap: 12px;
+    overflow: auto;
+  }
+  h1 {
+    margin: 0; font-size: 19px; font-weight: 800;
+    letter-spacing: 0.15em; text-transform: uppercase;
+  }
+  h1 span { color: var(--amber); }
+  .sub { margin: 3px 0 0; color: var(--dim); font-size: 11.5px; }
+
+  .seed {
+    padding: 9px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule);
+    display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center;
+  }
+  .seed a {
+    color: var(--amber); font-family: var(--mono); font-size: 14px;
+    text-decoration: none; border-bottom: 1px dotted currentColor;
+  }
+  .seed small { grid-column: 1 / -1; color: var(--dim); font-size: 11px; }
+
+  .hud { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; margin: 0; }
+  .hud dt {
+    color: var(--dim); font-size: 10.5px; letter-spacing: 0.08em;
+    text-transform: uppercase; align-self: center; white-space: nowrap;
+  }
+  .hud dd {
+    margin: 0; text-align: right; font-family: var(--mono);
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  #hPhase { color: var(--amber); font-family: inherit; font-weight: 700; }
+  #hBestTime { color: var(--mint); }
+
+  .chartbox { border: 1px solid var(--rule); border-radius: 9px; padding: 7px 7px 5px; }
+  .cap {
+    display: flex; justify-content: space-between; gap: 8px;
+    color: var(--dim); font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+  .cap span:last-child { font-family: var(--mono); text-transform: none; letter-spacing: 0; }
+  #chart { width: 100%; height: 86px; display: block; }
+
+  .controls { display: grid; gap: 6px; }
+  .seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  button {
+    font: inherit; color: var(--ink);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--rule); border-radius: 8px;
+    padding: 7px 8px; cursor: pointer;
+  }
+  button:hover { background: rgba(255, 255, 255, 0.13); }
+  button:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+  button.on { background: var(--amber); border-color: transparent; color: #1c1300; font-weight: 700; }
+  .foot { margin: auto 0 0; color: var(--dim); font-size: 11px; line-height: 1.45; }
+  .foot b { color: #ffd257; font-weight: 600; }
+
+  #result {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: min(390px, calc(100vw - 24px));
+    background: rgba(11, 16, 19, 0.95);
+    border: 1px solid rgba(255, 178, 36, 0.5); border-radius: 16px;
+    padding: 18px 18px 16px;
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
+  }
+  #result h2 { margin: 0 0 4px; font-size: 16px; letter-spacing: 0.12em; text-transform: uppercase; }
+  #result p { margin: 6px 0 10px; color: var(--dim); }
+  #result p strong { color: var(--ink); }
+  #result table { width: 100%; border-collapse: collapse; margin: 6px 0 10px; }
+  #result td { padding: 6px 4px; border-top: 1px solid var(--rule); }
+  #result td:nth-child(2) { color: var(--dim); }
+  #result td:last-child { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  #result tr.top td:last-child { color: var(--mint); font-weight: 700; }
+  #result .big {
+    display: flex; justify-content: space-between; align-items: baseline;
+    padding: 9px 0 3px; border-top: 1px solid rgba(255, 178, 36, 0.5);
+  }
+  #result .big b { font-family: var(--mono); font-size: 22px; color: var(--mint); }
+  #result .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 12px; }
+  #result .acts button:first-child { grid-column: 1 / -1; }
+  #result .note { margin: 8px 0 0; font-size: 11.5px; }
+
+  @media (max-width: 760px) {
+    #panel {
+      left: 8px; right: 8px; top: 8px; bottom: auto; width: auto;
+      padding: 10px 12px; gap: 8px; max-height: 48vh;
+    }
+    .sub, .foot { display: none; }
+    .hud { grid-template-columns: auto 1fr auto 1fr; }
+    #chart { height: 52px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="Top-down race track with 100 evolving cars"></canvas>
+
+<aside id="panel">
+  <header>
+    <h1>Neuro<span>Racers</span></h1>
+    <p class="sub">100 cars &middot; sensors only &middot; skill by evolution</p>
+  </header>
+
+  <div class="seed">
+    <span>Seed <a id="seedLink" href="?seed=0" title="Link that reproduces this exact track and run">0</a></span>
+    <button id="btnNew" type="button">New track</button>
+    <small id="hTrack"></small>
+  </div>
+
+  <dl class="hud">
+    <dt>Phase</dt><dd id="hPhase">&ndash;</dd>
+    <dt>Generation</dt><dd id="hGen">&ndash;</dd>
+    <dt>Running</dt><dd id="hAlive">&ndash;</dd>
+    <dt>Best now</dt><dd id="hBestGen">&ndash;</dd>
+    <dt>Best ever</dt><dd id="hBestAll">&ndash;</dd>
+    <dt>Best time</dt><dd id="hBestTime">&ndash;</dd>
+    <dt>Clock</dt><dd id="hClock">&ndash;</dd>
+  </dl>
+
+  <div class="chartbox">
+    <div class="cap"><span>Best fitness / generation</span><span id="hChart"></span></div>
+    <canvas id="chart"></canvas>
+  </div>
+
+  <div class="controls">
+    <div class="seg" id="speeds">
+      <button type="button" data-speed="1" class="on">1&times;</button>
+      <button type="button" data-speed="2">2&times;</button>
+      <button type="button" data-speed="5">5&times;</button>
+      <button type="button" data-speed="0" title="Fast-forward: as many physics steps as the frame allows">FF</button>
+    </div>
+    <button id="btnPause" type="button">Pause</button>
+  </div>
+
+  <p class="foot"><b>Gold</b> car = unchanged champion of the last generation. Faded cars are out.
+    Rays show what the leader senses. Keys: Space, 1&ndash;4.</p>
+</aside>
+
+<section id="result" hidden></section>
+
+<script>
+// @ts-check
+'use strict';
+
+/* ════════════════════════════════════════════════════════════════════
+   1. CONFIG
+   ════════════════════════════════════════════════════════════════════ */
+const TAU = Math.PI * 2;
+const DT = 1 / 60;                 // fixed physics step, seconds
+const POP = 100;
+const MAX_GEN = 300;
+
+const TRACK_W = 60;
+const HALF_W = TRACK_W / 2;
+const R_HARD = 54;                 // smallest allowed centreline radius
+const TIGHT_R = 105;               // a corner below this radius counts as tight
+const SAMPLE_DS = 6;               // centreline sample spacing
+const N_CHECKPOINTS = 30;          // the last one is the finish line
+const START_BACK = 30;             // grid slot this far behind the line
+
+const CAR_L = 18, CAR_W = 9, WHEELBASE = 12;
+const V_MAX = 220, ACCEL = 150, BRAKE = 320, DRAG = ACCEL / V_MAX, GRIP = 200;
+const MAX_STEER = 0.6, STEER_V0 = 70;
+
+const SENSOR_DEG = [-80, -48, -22, 0, 22, 48, 80];
+const SENSOR_RANGE = 260;
+const SENSOR_COS = SENSOR_DEG.map(d => Math.cos(d * Math.PI / 180));
+const SENSOR_SIN = SENSOR_DEG.map(d => Math.sin(d * Math.PI / 180));
+const N_SENS = SENSOR_DEG.length;
+const N_IN = N_SENS + 1, N_HID = 8, N_OUT = 2;
+const N_WEIGHTS = (N_IN + 1) * N_HID + (N_HID + 1) * N_OUT;
+
+const STALL_STEPS = Math.round(3 / DT);
+const STALL_GAIN = 20;             // forward distance that counts as progress
+const GEN_CAP_STEPS = Math.round(240 / DT);
+const FF_BUDGET_MS = 11;
+
+/** [mutation rate per weight, sigma] — several scales side by side */
+const MUT_LEARN = [[0.10, 0.50], [0.25, 0.20], [0.60, 0.08], [1.00, 0.03], [0.04, 1.00], [0.30, 0.35]];
+const MUT_ATTACK = [[1.00, 0.010], [0.40, 0.030], [0.15, 0.080], [1.00, 0.020], [0.08, 0.200], [0.50, 0.050]];
+
+/* ════════════════════════════════════════════════════════════════════
+   2. SEEDED RANDOM NUMBERS (the only source of randomness in the run)
+   ════════════════════════════════════════════════════════════════════ */
+/** @typedef {{next: () => number, int: (n: number) => number, gauss: () => number}} Rng */
+
+/** @param {number} seed @returns {Rng} */
+function makeRng(seed) {
+  let a = seed >>> 0;
+  function next() {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  return {
+    next,
+    int: n => Math.floor(next() * n),
+    gauss() {
+      const u = Math.max(next(), 1e-12), v = next();
+      return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * v);
+    }
+  };
+}
+
+/** A seed for a page load without ?seed= : clock and OS entropy, never the run's generator. */
+function freshSeed() {
+  let s = (Date.now() ^ Math.floor(performance.now() * 1000)) >>> 0;
+  try {
+    const buf = new Uint32Array(1);
+    window.crypto.getRandomValues(buf);
+    s = (s ^ buf[0]) >>> 0;
+  } catch (e) { /* the clock alone is enough */ }
+  return s % 1000000;
+}
+
+/** @returns {number | null} */
+function seedFromUrl() {
+  try {
+    const p = new URLSearchParams(window.location.search).get('seed');
+    if (p !== null && /^\s*\d+\s*$/.test(p)) {
+      const n = Number(p);
+      if (Number.isFinite(n)) return n >>> 0;
+    }
+  } catch (e) { /* no usable query string */ }
+  return null;
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   3. TRACK GENERATION
+   ════════════════════════════════════════════════════════════════════ */
+/**
+ * @typedef {Object} Track
+ * @property {number} n            number of centreline samples
+ * @property {number} ds           arc length between samples
+ * @property {number} length
+ * @property {Float64Array} cx
+ * @property {Float64Array} cy
+ * @property {Float64Array} tx
+ * @property {Float64Array} ty
+ * @property {Float64Array} lx     left edge
+ * @property {Float64Array} ly
+ * @property {Float64Array} rx     right edge
+ * @property {Float64Array} ry
+ * @property {Float64Array} k      signed curvature
+ * @property {Float64Array} segs   wall segments, 4 numbers each
+ * @property {{x0: number, y0: number, cs: number, cols: number, rows: number, cells: number[][]}} grid
+ * @property {{minX: number, minY: number, maxX: number, maxY: number}} bounds
+ * @property {{x: number, y: number, h: number, uidx: number, s: number}} start
+ * @property {number} tight        tight corners found
+ * @property {number} straight     longest straight, world units
+ */
+
+/**
+ * A star-shaped polygon whose corners are cut off. The cut points (plus points
+ * on long edges) are the control polygon of a closed cubic B-spline: the spline
+ * stays inside the convex hull of each four control points, so collinear points
+ * give real straights and the cut distance sets each corner's radius.
+ * @param {Rng} rng
+ * @returns {number[][] | null}
+ */
+function controlPolygon(rng) {
+  const K = 6 + rng.int(3);
+  const phase = rng.next() * TAU;
+  /** @type {number[][]} */
+  const V = [];
+  for (let i = 0; i < K; i++) {
+    const ang = phase + ((i + (rng.next() - 0.5) * 0.5) / K) * TAU;
+    const rad = 0.55 + 0.45 * rng.next();
+    V.push([Math.cos(ang) * 700 * rad, Math.sin(ang) * 440 * rad]);
+  }
+  /** @type {number[]} */ const ux = [];
+  /** @type {number[]} */ const uy = [];
+  /** @type {number[]} */ const len = [];
+  for (let i = 0; i < K; i++) {
+    const a = V[i], b = V[(i + 1) % K];
+    const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy);
+    if (l < 200) return null;
+    ux.push(dx / l); uy.push(dy / l); len.push(l);
+  }
+  /** @type {number[]} */ const turn = [];
+  /** @type {number[]} */ const sharp = [];
+  for (let i = 0; i < K; i++) {
+    const p = (i + K - 1) % K;
+    const t = Math.abs(Math.atan2(ux[p] * uy[i] - uy[p] * ux[i], ux[p] * ux[i] + uy[p] * uy[i]));
+    if (t > 1.95) return null;
+    turn.push(t);
+    if (t >= 1.08) sharp.push(i);
+  }
+  if (sharp.length < 2) return null;
+  for (let i = sharp.length - 1; i > 0; i--) {
+    const j = rng.int(i + 1), tmp = sharp[i];
+    sharp[i] = sharp[j]; sharp[j] = tmp;
+  }
+  const tight = new Set(sharp.slice(0, Math.min(sharp.length, 2 + rng.int(2))));
+
+  /** @type {number[]} */ const cut = [];
+  /** @type {number[]} */ const target = [];
+  for (let i = 0; i < K; i++) {
+    const phi = Math.max(turn[i] / 2, 0.05);
+    const r = tight.has(i) ? 60 + 20 * rng.next() : 150 + 170 * rng.next();
+    const m = Math.min(len[(i + K - 1) % K], len[i]);
+    // cut distance that yields radius r in the worst case of the neighbour spacing
+    const c = r * Math.sin(phi) / (1.5 * Math.cos(phi) * Math.cos(phi));
+    target.push(r);
+    cut.push(Math.min(Math.max(c, 24), 0.34 * m));
+  }
+  /** @type {number[]} */ const parts = [];
+  /** @type {number[]} */ const spacing = [];
+  for (let i = 0; i < K; i++) {
+    const gap = len[i] - cut[i] - cut[(i + 1) % K];
+    const q = gap > 240 ? 3 : gap > 160 ? 2 : 1;
+    parts.push(q); spacing.push(gap / q);
+  }
+  // second pass for the tight corners: the mid-corner curvature of the spline
+  // depends on the real spacing to the neighbouring control points
+  tight.forEach(i => {
+    const phi = turn[i] / 2, a = (spacing[(i + K - 1) % K] + spacing[i]) / 2;
+    const c = (Math.sqrt(a * Math.sin(phi) * target[i]) - 0.25 * a * Math.cos(phi)) / (1.5 * Math.cos(phi));
+    cut[i] = Math.min(Math.max(c, 18), cut[i]);
+  });
+
+  /** @type {number[][]} */
+  const ctrl = [];
+  for (let i = 0; i < K; i++) {
+    const p = (i + K - 1) % K, nx = (i + 1) % K, v = V[i];
+    ctrl.push([v[0] - ux[p] * cut[i], v[1] - uy[p] * cut[i]]);
+    const bx = v[0] + ux[i] * cut[i], by = v[1] + uy[i] * cut[i];
+    ctrl.push([bx, by]);
+    const gap = len[i] - cut[i] - cut[nx];
+    for (let q = 1; q < parts[i]; q++) {
+      ctrl.push([bx + ux[i] * gap * q / parts[i], by + uy[i] * gap * q / parts[i]]);
+    }
+  }
+  return ctrl;
+}
+
+/**
+ * @param {number[][]} ctrl
+ * @param {number} per  samples per span
+ */
+function sampleBSpline(ctrl, per) {
+  const n = ctrl.length;
+  /** @type {number[]} */ const xs = [];
+  /** @type {number[]} */ const ys = [];
+  for (let j = 0; j < n; j++) {
+    const p0 = ctrl[(j + n - 1) % n], p1 = ctrl[j], p2 = ctrl[(j + 1) % n], p3 = ctrl[(j + 2) % n];
+    for (let q = 0; q < per; q++) {
+      const t = q / per, t2 = t * t, t3 = t2 * t;
+      const b0 = (1 - 3 * t + 3 * t2 - t3) / 6;
+      const b1 = (3 * t3 - 6 * t2 + 4) / 6;
+      const b2 = (-3 * t3 + 3 * t2 + 3 * t + 1) / 6;
+      const b3 = t3 / 6;
+      xs.push(b0 * p0[0] + b1 * p1[0] + b2 * p2[0] + b3 * p3[0]);
+      ys.push(b0 * p0[1] + b1 * p1[1] + b2 * p2[1] + b3 * p3[1]);
+    }
+  }
+  return { xs, ys };
+}
+
+/**
+ * Resample a closed polyline at constant arc length.
+ * @param {number[]} px @param {number[]} py @param {number} spacing
+ */
+function resampleClosed(px, py, spacing) {
+  const m = px.length;
+  const cum = new Float64Array(m + 1);
+  for (let i = 0; i < m; i++) {
+    const j = (i + 1) % m;
+    cum[i + 1] = cum[i] + Math.hypot(px[j] - px[i], py[j] - py[i]);
+  }
+  const total = cum[m];
+  const n = Math.max(64, Math.round(total / spacing));
+  const ds = total / n;
+  const x = new Float64Array(n), y = new Float64Array(n);
+  let seg = 0;
+  for (let i = 0; i < n; i++) {
+    const at = i * ds;
+    while (seg < m - 1 && cum[seg + 1] < at) seg++;
+    const span = cum[seg + 1] - cum[seg];
+    const f = span > 0 ? (at - cum[seg]) / span : 0;
+    const j = (seg + 1) % m;
+    x[i] = px[seg] + (px[j] - px[seg]) * f;
+    y[i] = py[seg] + (py[j] - py[seg]) * f;
+  }
+  return { n, ds, x, y };
+}
+
+/**
+ * Maximal runs of samples whose |curvature| satisfies pred, wrap-around aware.
+ * @param {Float64Array} k @param {number} n @param {number} ds
+ * @param {(a: number) => boolean} pred
+ * @returns {{start: number, len: number, turn: number}[]}
+ */
+function findRuns(k, n, ds, pred) {
+  let i0 = -1;
+  for (let i = 0; i < n; i++) if (!pred(Math.abs(k[i]))) { i0 = i; break; }
+  if (i0 < 0) {
+    let all = 0;
+    for (let i = 0; i < n; i++) all += Math.abs(k[i]) * ds;
+    return [{ start: 0, len: n, turn: all }];
+  }
+  const out = [];
+  let start = -1, len = 0, turn = 0;
+  for (let j = 1; j <= n; j++) {
+    const i = (i0 + j) % n, a = Math.abs(k[i]);
+    if (pred(a)) {
+      if (start < 0) { start = i; len = 0; turn = 0; }
+      len++; turn += a * ds;
+    } else if (start >= 0) {
+      out.push({ start, len, turn });
+      start = -1;
+    }
+  }
+  return out;
+}
+
+/** @param {{n: number, ds: number, x: Float64Array, y: Float64Array}} c */
+function analyseCentreline(c) {
+  const n = c.n, ds = c.ds, x = c.x, y = c.y;
+  const k = new Float64Array(n);
+  let maxK = 0;
+  for (let i = 0; i < n; i++) {
+    const a = (i - 2 + n) % n, b = (i + 2) % n;
+    const abx = x[i] - x[a], aby = y[i] - y[a];
+    const bcx = x[b] - x[i], bcy = y[b] - y[i];
+    const acx = x[b] - x[a], acy = y[b] - y[a];
+    const den = Math.hypot(abx, aby) * Math.hypot(bcx, bcy) * Math.hypot(acx, acy);
+    k[i] = den > 1e-9 ? 2 * (abx * bcy - aby * bcx) / den : 0;
+    if (Math.abs(k[i]) > maxK) maxK = Math.abs(k[i]);
+  }
+  let valid = maxK <= 1 / R_HARD;
+  if (valid) {
+    // two stretches of track that are not neighbours along the loop must keep
+    // more than one track width between their centrelines, or the edges touch
+    const sep = Math.ceil((2.4 * TRACK_W) / ds);
+    const minD2 = (TRACK_W + 16) * (TRACK_W + 16);
+    scan:
+    for (let i = 0; i < n; i += 2) {
+      for (let j = i + sep; j < n; j += 2) {
+        if (n - (j - i) < sep) break;
+        const dx = x[i] - x[j], dy = y[i] - y[j];
+        if (dx * dx + dy * dy < minD2) { valid = false; break scan; }
+      }
+    }
+  }
+  let tight = 0;
+  for (const r of findRuns(k, n, ds, a => a > 1 / TIGHT_R)) if (r.turn >= 0.5) tight++;
+
+  let straight = 0, startIdx = 0;
+  const limits = [0.0012, 0.003, 0.006, 0.012, 1];
+  for (let q = 0; q < limits.length; q++) {
+    const lim = limits[q];
+    let longest = null;
+    for (const r of findRuns(k, n, ds, a => a < lim)) if (!longest || r.len > longest.len) longest = r;
+    if (q === 0) straight = longest ? longest.len * ds : 0;
+    if (longest && longest.len * ds >= 90) {
+      startIdx = (longest.start + Math.floor(longest.len * 0.4)) % n;
+      break;
+    }
+  }
+  return { valid, k, tight, straight, startIdx };
+}
+
+/**
+ * @param {{n: number, ds: number, x: Float64Array, y: Float64Array}} c
+ * @param {{k: Float64Array, tight: number, straight: number, startIdx: number}} info
+ * @returns {Track}
+ */
+function finalizeTrack(c, info) {
+  const n = c.n, ds = c.ds, o = info.startIdx;
+  const cx = new Float64Array(n), cy = new Float64Array(n), k = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const src = (i + o) % n;
+    cx[i] = c.x[src]; cy[i] = c.y[src]; k[i] = info.k[src];
+  }
+  const tx = new Float64Array(n), ty = new Float64Array(n);
+  const lx = new Float64Array(n), ly = new Float64Array(n);
+  const rx = new Float64Array(n), ry = new Float64Array(n);
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (let i = 0; i < n; i++) {
+    const a = (i + n - 1) % n, b = (i + 1) % n;
+    const dx = cx[b] - cx[a], dy = cy[b] - cy[a], l = Math.hypot(dx, dy) || 1;
+    tx[i] = dx / l; ty[i] = dy / l;
+    lx[i] = cx[i] - ty[i] * HALF_W; ly[i] = cy[i] + tx[i] * HALF_W;
+    rx[i] = cx[i] + ty[i] * HALF_W; ry[i] = cy[i] - tx[i] * HALF_W;
+    minX = Math.min(minX, lx[i], rx[i]); maxX = Math.max(maxX, lx[i], rx[i]);
+    minY = Math.min(minY, ly[i], ry[i]); maxY = Math.max(maxY, ly[i], ry[i]);
+  }
+
+  const segs = new Float64Array(n * 8);
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, a = i * 8;
+    segs[a] = lx[i]; segs[a + 1] = ly[i]; segs[a + 2] = lx[j]; segs[a + 3] = ly[j];
+    segs[a + 4] = rx[i]; segs[a + 5] = ry[i]; segs[a + 6] = rx[j]; segs[a + 7] = ry[j];
+  }
+  const cs = 48, x0 = minX - cs, y0 = minY - cs;
+  const cols = Math.ceil((maxX - minX + 2 * cs) / cs) + 1;
+  const rows = Math.ceil((maxY - minY + 2 * cs) / cs) + 1;
+  /** @type {number[][]} */
+  const cells = new Array(cols * rows);
+  for (let i = 0; i < cells.length; i++) cells[i] = [];
+  for (let s = 0; s < n * 2; s++) {
+    const a = s * 4;
+    const c0 = Math.floor((Math.min(segs[a], segs[a + 2]) - x0) / cs);
+    const c1 = Math.floor((Math.max(segs[a], segs[a + 2]) - x0) / cs);
+    const r0 = Math.floor((Math.min(segs[a + 1], segs[a + 3]) - y0) / cs);
+    const r1 = Math.floor((Math.max(segs[a + 1], segs[a + 3]) - y0) / cs);
+    for (let r = r0; r <= r1; r++) for (let q = c0; q <= c1; q++) cells[r * cols + q].push(s);
+  }
+
+  const s0 = -START_BACK;
+  const u0 = Math.floor(s0 / ds), f = s0 / ds - u0;
+  const i0 = ((u0 % n) + n) % n, i1 = (i0 + 1) % n;
+  const start = {
+    x: cx[i0] + (cx[i1] - cx[i0]) * f,
+    y: cy[i0] + (cy[i1] - cy[i0]) * f,
+    h: Math.atan2(cy[i1] - cy[i0], cx[i1] - cx[i0]),
+    uidx: u0,
+    s: s0
+  };
+  return {
+    n, ds, length: n * ds, cx, cy, tx, ty, lx, ly, rx, ry, k, segs,
+    grid: { x0, y0, cs, cols, rows, cells },
+    bounds: { minX, minY, maxX, maxY },
+    start, tight: info.tight, straight: info.straight
+  };
+}
+
+/** @param {Rng} rng @returns {Track} */
+function generateTrack(rng) {
+  let best = null, bestScore = -1;
+  for (let attempt = 0; attempt < 1500; attempt++) {
+    const ctrl = controlPolygon(rng);
+    if (!ctrl) continue;
+    const dense = sampleBSpline(ctrl, 64);
+    const c = resampleClosed(dense.xs, dense.ys, SAMPLE_DS);
+    const info = analyseCentreline(c);
+    if (!info.valid) continue;
+    if (info.tight >= 2 && info.straight >= 80) return finalizeTrack(c, info);
+    const score = Math.min(info.tight, 2) * 1000 + Math.min(info.straight, 300);
+    if (score > bestScore) { bestScore = score; best = { c, info }; }
+  }
+  if (best) return finalizeTrack(best.c, best.info);
+  // last resort, practically never reached: a plain oval is always a legal track
+  /** @type {number[][]} */
+  const oval = [];
+  for (let i = 0; i < 12; i++) oval.push([Math.cos(i / 12 * TAU) * 640, Math.sin(i / 12 * TAU) * 400]);
+  const dense = sampleBSpline(oval, 64);
+  const c = resampleClosed(dense.xs, dense.ys, SAMPLE_DS);
+  return finalizeTrack(c, analyseCentreline(c));
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   4. PHYSICS
+   ════════════════════════════════════════════════════════════════════ */
+/**
+ * @typedef {Object} Car
+ * @property {number} id
+ * @property {Float64Array} net
+ * @property {number} x
+ * @property {number} y
+ * @property {number} h          heading, radians
+ * @property {number} vx
+ * @property {number} vy
+ * @property {number} speed      forward speed
+ * @property {number} idx        nearest centreline segment
+ * @property {number} uidx       same, not wrapped (negative behind the line)
+ * @property {number} s          distance along the track since the start line
+ * @property {number} maxS       furthest s reached
+ * @property {number} cp         checkpoints passed, in order
+ * @property {number} stallS
+ * @property {number} stallStep
+ * @property {boolean} alive
+ * @property {boolean} finished
+ * @property {number} time       lap time when finished
+ * @property {number} fitness    checkpoints passed + fraction towards the next
+ * @property {string} out        why the car is out
+ * @property {string} color
+ */
+
+/**
+ * Distance from (ox,oy) along unit direction (dx,dy) to the nearest wall,
+ * walking the wall grid cell by cell.
+ * @param {Track} tr
+ * @param {number} ox @param {number} oy @param {number} dx @param {number} dy @param {number} maxDist
+ */
+function castRay(tr, ox, oy, dx, dy, maxDist) {
+  const g = tr.grid, cs = g.cs, segs = tr.segs, cells = g.cells;
+  let cx = Math.floor((ox - g.x0) / cs), cy = Math.floor((oy - g.y0) / cs);
+  const stepX = dx > 0 ? 1 : -1, stepY = dy > 0 ? 1 : -1;
+  const tDX = dx !== 0 ? cs / Math.abs(dx) : Infinity;
+  const tDY = dy !== 0 ? cs / Math.abs(dy) : Infinity;
+  let tMX = dx > 0 ? (g.x0 + (cx + 1) * cs - ox) / dx : dx < 0 ? (g.x0 + cx * cs - ox) / dx : Infinity;
+  let tMY = dy > 0 ? (g.y0 + (cy + 1) * cs - oy) / dy : dy < 0 ? (g.y0 + cy * cs - oy) / dy : Infinity;
+  let best = maxDist;
+  for (let guard = 0; guard < 64; guard++) {
+    if (cx < 0 || cy < 0 || cx >= g.cols || cy >= g.rows) break;
+    const cell = cells[cy * g.cols + cx];
+    for (let q = 0; q < cell.length; q++) {
+      const a = cell[q] * 4;
+      const ax = segs[a], ay = segs[a + 1];
+      const ex = segs[a + 2] - ax, ey = segs[a + 3] - ay;
+      const den = dx * ey - dy * ex;
+      if (den === 0) continue;
+      const px = ax - ox, py = ay - oy;
+      const t = (px * ey - py * ex) / den;
+      if (t < 0 || t >= best) continue;
+      const u = (px * dy - py * dx) / den;
+      if (u >= 0 && u <= 1) best = t;
+    }
+    const tExit = tMX < tMY ? tMX : tMY;
+    // a hit inside this cell cannot be beaten by a later cell
+    if (best <= tExit || tExit >= maxDist) break;
+    if (tMX < tMY) { cx += stepX; tMX += tDX; } else { cy += stepY; tMY += tDY; }
+  }
+  return best;
+}
+
+/**
+ * The track is the set of points within half a track width of the centreline,
+ * so a corner is on the track when a nearby centreline segment is that close.
+ * @param {Car} car @param {Track} tr @param {number} ch @param {number} sh
+ */
+function bodyOnTrack(car, tr, ch, sh) {
+  const n = tr.n, cx = tr.cx, cy = tr.cy, lim = HALF_W * HALF_W;
+  for (let c = 0; c < 4; c++) {
+    const fx = c < 2 ? CAR_L / 2 : -CAR_L / 2, fy = (c & 1) ? CAR_W / 2 : -CAR_W / 2;
+    const px = car.x + ch * fx - sh * fy, py = car.y + sh * fx + ch * fy;
+    let inside = false;
+    for (let o = -3; o <= 3; o++) {
+      let j = car.idx + o;
+      if (j < 0) j += n; else if (j >= n) j -= n;
+      const j2 = j + 1 === n ? 0 : j + 1;
+      const ax = cx[j], ay = cy[j], ex = cx[j2] - ax, ey = cy[j2] - ay;
+      let u = ((px - ax) * ex + (py - ay) * ey) / (ex * ex + ey * ey);
+      u = u < 0 ? 0 : u > 1 ? 1 : u;
+      const qx = ax + ex * u - px, qy = ay + ey * u - py;
+      if (qx * qx + qy * qy <= lim) { inside = true; break; }
+    }
+    if (!inside) return false;
+  }
+  return true;
+}
+
+/** @param {Car} car @param {string} why @param {Track} tr */
+function retire(car, why, tr) {
+  car.alive = false;
+  car.out = why;
+  car.vx = 0; car.vy = 0; car.speed = 0;
+  if (!car.finished) car.fitness = car.maxS / (tr.length / N_CHECKPOINTS);
+}
+
+const INP = new Float64Array(N_IN);
+const HID = new Float64Array(N_HID);
+const OUT = new Float64Array(N_OUT);
+
+/**
+ * One fixed step for one car: sense, think, drive, then judge.
+ * @param {Car} car @param {Track} tr @param {number} stepNo steps already done this generation
+ */
+function stepCar(car, tr, stepNo) {
+  const ch = Math.cos(car.h), sh = Math.sin(car.h);
+
+  for (let i = 0; i < N_SENS; i++) {
+    const dx = ch * SENSOR_COS[i] - sh * SENSOR_SIN[i];
+    const dy = sh * SENSOR_COS[i] + ch * SENSOR_SIN[i];
+    INP[i] = castRay(tr, car.x, car.y, dx, dy, SENSOR_RANGE) / SENSOR_RANGE;
+  }
+  INP[N_SENS] = car.speed / V_MAX;
+  netForward(car.net, INP, OUT);
+  const steer = OUT[0], throttle = OUT[1];
+
+  // velocity split into the car's forward and sideways axes
+  let vf = car.vx * ch + car.vy * sh;
+  let vl = -car.vx * sh + car.vy * ch;
+  vf += (throttle >= 0 ? throttle * ACCEL : throttle * BRAKE) * DT;
+  vf -= DRAG * vf * DT;
+  if (vf < 0) vf = 0; else if (vf > V_MAX) vf = V_MAX;
+  // tyres can only cancel so much sideways speed per step; the rest is a slide
+  const bite = GRIP * DT;
+  if (vl > bite) vl -= bite; else if (vl < -bite) vl += bite; else vl = 0;
+  // the usable steering angle shrinks with speed
+  const ratio = vf / STEER_V0;
+  const angle = steer * MAX_STEER / (1 + ratio * ratio);
+  car.h += (vf / WHEELBASE) * Math.tan(angle) * DT;
+  // the velocity keeps its old direction: turning the body turns part of it
+  // into sideways speed, which the grip has to remove on the next step
+  car.vx = vf * ch - vl * sh;
+  car.vy = vf * sh + vl * ch;
+  car.x += car.vx * DT;
+  car.y += car.vy * DT;
+  car.speed = vf;
+
+  const sPrev = car.s;
+  const n = tr.n, cx = tr.cx, cy = tr.cy;
+  let bestD = Infinity, bestO = 0, bestU = 0;
+  for (let o = -2; o <= 3; o++) {
+    let j = car.idx + o;
+    if (j < 0) j += n; else if (j >= n) j -= n;
+    const j2 = j + 1 === n ? 0 : j + 1;
+    const ax = cx[j], ay = cy[j], ex = cx[j2] - ax, ey = cy[j2] - ay;
+    let u = ((car.x - ax) * ex + (car.y - ay) * ey) / (ex * ex + ey * ey);
+    u = u < 0 ? 0 : u > 1 ? 1 : u;
+    const qx = ax + ex * u - car.x, qy = ay + ey * u - car.y;
+    const d = qx * qx + qy * qy;
+    if (d < bestD) { bestD = d; bestO = o; bestU = u; }
+  }
+  car.uidx += bestO;
+  car.idx = ((car.uidx % n) + n) % n;
+  car.s = (car.uidx + bestU) * tr.ds;
+
+  if (!bodyOnTrack(car, tr, Math.cos(car.h), Math.sin(car.h))) { retire(car, 'crash', tr); return; }
+
+  if (car.s > car.maxS) car.maxS = car.s;
+  const gap = tr.length / N_CHECKPOINTS;
+  while (car.cp < N_CHECKPOINTS && car.s >= (car.cp + 1) * gap) car.cp++;
+  if (car.cp >= N_CHECKPOINTS) {
+    // the line was crossed somewhere inside this step
+    const finishS = N_CHECKPOINTS * gap;
+    let f = car.s > sPrev ? (finishS - sPrev) / (car.s - sPrev) : 1;
+    f = f < 0 ? 0 : f > 1 ? 1 : f;
+    car.finished = true;
+    car.time = (stepNo + f) * DT;
+    car.fitness = N_CHECKPOINTS;
+    retire(car, 'finished', tr);
+    return;
+  }
+  if (car.maxS >= car.stallS + STALL_GAIN) {
+    car.stallS = car.maxS;
+    car.stallStep = stepNo + 1;
+  } else if (stepNo + 1 - car.stallStep >= STALL_STEPS) {
+    retire(car, 'stalled', tr);
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   5. NEURAL NETWORK
+   ════════════════════════════════════════════════════════════════════ */
+/** @param {Rng} rng */
+function randomNet(rng) {
+  const w = new Float64Array(N_WEIGHTS);
+  for (let i = 0; i < N_WEIGHTS; i++) w[i] = rng.gauss() * 0.6;
+  return w;
+}
+
+/**
+ * 8 inputs -> 8 tanh -> 2 tanh (steering, throttle/brake). Each neuron's bias
+ * follows its weights in the flat array.
+ * @param {Float64Array} w @param {Float64Array} inp @param {Float64Array} out
+ */
+function netForward(w, inp, out) {
+  let p = 0;
+  for (let h = 0; h < N_HID; h++) {
+    let sum = 0;
+    for (let i = 0; i < N_IN; i++) sum += w[p++] * inp[i];
+    HID[h] = Math.tanh(sum + w[p++]);
+  }
+  for (let o = 0; o < N_OUT; o++) {
+    let sum = 0;
+    for (let h = 0; h < N_HID; h++) sum += w[p++] * HID[h];
+    out[o] = Math.tanh(sum + w[p++]);
+  }
+}
+
+/** @param {Float64Array} w @param {Rng} rng @param {number} rate @param {number} sigma */
+function mutate(w, rng, rate, sigma) {
+  let changed = false;
+  for (let i = 0; i < w.length; i++) {
+    if (rng.next() < rate) { w[i] += rng.gauss() * sigma; changed = true; }
+  }
+  if (!changed) w[rng.int(w.length)] += rng.gauss() * sigma;
+}
+
+/** @param {Float64Array} a @param {Float64Array} b @param {Rng} rng */
+function crossover(a, b, rng) {
+  const w = new Float64Array(a.length);
+  for (let i = 0; i < w.length; i++) w[i] = rng.next() < 0.5 ? a[i] : b[i];
+  return w;
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   6. EVOLUTION AND RUN CONTROL
+   ════════════════════════════════════════════════════════════════════ */
+/**
+ * @typedef {{finished: boolean, time: number, fitness: number, gen: number}} GenRecord
+ * @typedef {{net: Float64Array, finished: boolean, time: number, fitness: number, gen: number}} Champion
+ */
+
+const sim = {
+  seed: 0,
+  rng: /** @type {Rng} */ (makeRng(0)),
+  track: /** @type {Track} */ (/** @type {unknown} */ (null)),
+  cars: /** @type {Car[]} */ ([]),
+  gen: 1,
+  phase: 'learning',          // 'learning' | 'attack'
+  state: 'run',               // 'run' | 'done' | 'failed'
+  replay: false,
+  replayTime: /** @type {number | null} */ (null),
+  step: 0,
+  alive: 0,
+  history: /** @type {GenRecord[]} */ ([]),
+  best: /** @type {Champion | null} */ (null),
+  firstFinishGen: 0,
+  roundTimes: /** @type {(number | null)[]} */ ([])
+};
+
+/**
+ * Negative when a is the better result: finishers first, by time; the rest by progress.
+ * @param {{finished: boolean, time: number, fitness: number}} a
+ * @param {{finished: boolean, time: number, fitness: number}} b
+ */
+function compareResult(a, b) {
+  if (a.finished !== b.finished) return a.finished ? -1 : 1;
+  if (a.finished) return a.time - b.time;
+  return b.fitness - a.fitness;
+}
+
+/** @param {Car} a @param {Car} b */
+function compareCars(a, b) {
+  return compareResult(a, b) || a.id - b.id;
+}
+
+/** @param {Float64Array} net @param {number} id @param {boolean} elite @returns {Car} */
+function makeCar(net, id, elite) {
+  const st = sim.track.start, n = sim.track.n;
+  return {
+    id, net,
+    x: st.x, y: st.y, h: st.h, vx: 0, vy: 0, speed: 0,
+    idx: ((st.uidx % n) + n) % n, uidx: st.uidx,
+    s: st.s, maxS: st.s, cp: 0,
+    stallS: st.s, stallStep: 0,
+    alive: true, finished: false, time: 0, fitness: 0, out: '',
+    color: elite ? '#ffd257' : 'hsl(' + ((id * 47) % 360) + ', 72%, 62%)'
+  };
+}
+
+/** @param {Float64Array[]} nets @param {boolean} hasElite */
+function spawnGeneration(nets, hasElite) {
+  sim.cars = nets.map((w, i) => makeCar(w, i, hasElite && i === 0));
+  sim.step = 0;
+  sim.alive = sim.cars.length;
+}
+
+/**
+ * Car 0 is the parent unchanged; the others are mutated copies of it, a few of
+ * them first crossed with one of the generation's top cars.
+ * @param {Float64Array} parent @param {Float64Array[]} topNets
+ */
+function breed(parent, topNets) {
+  const rng = sim.rng, attack = sim.phase === 'attack';
+  const profiles = attack ? MUT_ATTACK : MUT_LEARN;
+  const nets = [parent.slice()];
+  for (let i = 1; i < POP; i++) {
+    let w;
+    if (i >= 82 && topNets.length > 0) {
+      w = crossover(parent, topNets[i % topNets.length], rng);
+      mutate(w, rng, 0.15, attack ? 0.02 : 0.08);
+    } else {
+      w = parent.slice();
+      const pr = profiles[i % profiles.length];
+      mutate(w, rng, pr[0], pr[1]);
+    }
+    nets.push(w);
+  }
+  return nets;
+}
+
+function endGeneration() {
+  const ranked = sim.cars.slice().sort(compareCars);
+  const top = ranked[0];
+  sim.history.push({ finished: top.finished, time: top.time, fitness: top.fitness, gen: sim.gen });
+  // a generation that did worse than the best so far leaves the champion as it is
+  if (!sim.best || compareResult(top, sim.best) < 0) {
+    sim.best = { net: top.net.slice(), finished: top.finished, time: top.time, fitness: top.fitness, gen: sim.gen };
+  }
+
+  if (sim.phase === 'learning') {
+    if (top.finished) {
+      sim.firstFinishGen = sim.gen;
+      sim.roundTimes.push(top.time);
+      sim.phase = 'attack';
+    } else if (sim.gen >= MAX_GEN) {
+      sim.state = 'failed';
+      onRunEnded();
+      return;
+    }
+  } else {
+    sim.roundTimes.push(top.finished ? top.time : null);
+    if (sim.roundTimes.length >= 3) {
+      sim.state = 'done';
+      onRunEnded();
+      return;
+    }
+  }
+
+  const nets = breed(sim.best.net, ranked.slice(0, 5).map(c => c.net));
+  sim.gen++;
+  spawnGeneration(nets, true);
+  onGenerationChanged();
+}
+
+function stepSim() {
+  const cars = sim.cars, tr = sim.track, stepNo = sim.step;
+  let alive = 0;
+  for (let i = 0; i < cars.length; i++) {
+    const car = cars[i];
+    if (!car.alive) continue;
+    stepCar(car, tr, stepNo);
+    if (car.alive) alive++;
+  }
+  sim.step = stepNo + 1;
+  if (alive > 0 && sim.step >= GEN_CAP_STEPS) {
+    // safety net: a crawling car must not hold a generation open for ever
+    for (let i = 0; i < cars.length; i++) if (cars[i].alive) retire(cars[i], 'timeout', tr);
+    alive = 0;
+  }
+  sim.alive = alive;
+  if (alive === 0) {
+    if (sim.replay) endReplay(); else endGeneration();
+  }
+}
+
+function startReplay() {
+  if (!sim.best || !sim.best.finished) return;
+  sim.replay = true;
+  sim.replayTime = null;
+  sim.state = 'run';
+  spawnGeneration([sim.best.net], true);
+  onReplayStarted();
+}
+
+function endReplay() {
+  const car = sim.cars[0];
+  sim.replayTime = car.finished ? car.time : null;
+  sim.state = 'done';
+  onRunEnded();
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   7. RENDERING
+   ════════════════════════════════════════════════════════════════════ */
+/** @param {string} id */
+const $ = id => /** @type {HTMLElement} */ (document.getElementById(id));
+
+const view = /** @type {HTMLCanvasElement} */ (document.getElementById('view'));
+const ctx = /** @type {CanvasRenderingContext2D} */ (view.getContext('2d'));
+const trackLayer = document.createElement('canvas');
+const cam = { scale: 1, ox: 0, oy: 0 };
+let dpr = 1;
+
+/** Static picture of the track, redrawn only on resize or a new track. */
+function renderTrackLayer() {
+  const tr = sim.track, c = trackLayer;
+  c.width = view.width; c.height = view.height;
+  const g = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d'));
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  const far = Math.max(c.width, c.height) * 0.75;
+  const grad = g.createRadialGradient(c.width * 0.56, c.height * 0.5, 0, c.width * 0.56, c.height * 0.5, far);
+  grad.addColorStop(0, '#13221c');
+  grad.addColorStop(1, '#080c0e');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, c.width, c.height);
+
+  const S = cam.scale * dpr;
+  g.setTransform(S, 0, 0, S, cam.ox * dpr, cam.oy * dpr);
+  g.lineJoin = 'round'; g.lineCap = 'butt';
+  /** @param {Float64Array} xs @param {Float64Array} ys */
+  const loop = (xs, ys) => {
+    g.beginPath();
+    g.moveTo(xs[0], ys[0]);
+    for (let i = 1; i < tr.n; i++) g.lineTo(xs[i], ys[i]);
+    g.closePath();
+  };
+
+  // stroking the centreline with the track width paints exactly the drivable area
+  loop(tr.cx, tr.cy);
+  g.strokeStyle = '#1a2a24'; g.lineWidth = TRACK_W + 24; g.stroke();
+  g.strokeStyle = '#2b3138'; g.lineWidth = TRACK_W; g.stroke();
+
+  g.strokeStyle = 'rgba(255,255,255,0.07)'; g.lineWidth = 1.2;
+  for (let q = 1; q < N_CHECKPOINTS; q++) {
+    const i = Math.round(q * tr.n / N_CHECKPOINTS) % tr.n;
+    g.beginPath(); g.moveTo(tr.lx[i], tr.ly[i]); g.lineTo(tr.rx[i], tr.ry[i]); g.stroke();
+  }
+  loop(tr.cx, tr.cy);
+  g.setLineDash([10, 18]);
+  g.strokeStyle = 'rgba(255,255,255,0.09)'; g.lineWidth = 1.2; g.stroke();
+  g.setLineDash([]);
+
+  // kerbs on the inside of every real corner
+  for (const run of findRuns(tr.k, tr.n, tr.ds, a => a > 1 / 150)) {
+    if (run.len < 3) continue;
+    const left = tr.k[(run.start + (run.len >> 1)) % tr.n] > 0;
+    const xs = left ? tr.lx : tr.rx, ys = left ? tr.ly : tr.ry;
+    g.beginPath();
+    for (let j = 0; j < run.len; j++) {
+      const i = (run.start + j) % tr.n;
+      if (j === 0) g.moveTo(xs[i], ys[i]); else g.lineTo(xs[i], ys[i]);
+    }
+    g.strokeStyle = '#d8483f'; g.lineWidth = 5; g.stroke();
+    g.setLineDash([7, 7]);
+    g.strokeStyle = '#f1f1ee'; g.stroke();
+    g.setLineDash([]);
+  }
+
+  const edgeW = Math.max(1.6, 1.3 / cam.scale);
+  g.strokeStyle = 'rgba(236,240,238,0.82)'; g.lineWidth = edgeW;
+  loop(tr.lx, tr.ly); g.stroke();
+  loop(tr.rx, tr.ry); g.stroke();
+
+  g.save();
+  g.translate(tr.cx[0], tr.cy[0]);
+  g.rotate(Math.atan2(tr.ty[0], tr.tx[0]));
+  const sq = TRACK_W / 8;
+  for (let r = 0; r < 2; r++) {
+    for (let q = 0; q < 8; q++) {
+      g.fillStyle = (r + q) % 2 ? '#f2f2ee' : '#14181b';
+      g.fillRect(-5 + r * 5, -HALF_W + q * sq, 5, sq);
+    }
+  }
+  g.restore();
+
+  g.save();
+  g.translate(tr.start.x, tr.start.y);
+  g.rotate(tr.start.h);
+  g.strokeStyle = 'rgba(255,255,255,0.28)'; g.lineWidth = 1;
+  g.strokeRect(-CAR_L / 2 - 2, -CAR_W / 2 - 2, CAR_L + 4, CAR_W + 4);
+  g.restore();
+}
+
+/**
+ * @param {CanvasRenderingContext2D} g @param {Car} c
+ * @param {number} S @param {number} OX @param {number} OY @param {string} fill
+ */
+function drawCar(g, c, S, OX, OY, fill) {
+  const ch = Math.cos(c.h) * S, sh = Math.sin(c.h) * S;
+  g.setTransform(ch, sh, -sh, ch, OX + c.x * S, OY + c.y * S);
+  g.fillStyle = fill;
+  g.fillRect(-CAR_L / 2, -CAR_W / 2, CAR_L, CAR_W);
+  g.fillStyle = 'rgba(8,12,15,0.55)';
+  g.fillRect(CAR_L / 2 - 7.5, -CAR_W / 2 + 1.4, 3.4, CAR_W - 2.8);
+}
+
+function render() {
+  const g = ctx, cars = sim.cars, tr = sim.track;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalAlpha = 1;
+  g.drawImage(trackLayer, 0, 0);
+  const S = cam.scale * dpr, OX = cam.ox * dpr, OY = cam.oy * dpr;
+
+  /** @type {Car | null} */
+  let leader = null;
+  for (let i = 0; i < cars.length; i++) {
+    const c = cars[i];
+    if (c.alive && (!leader || c.maxS > leader.maxS)) leader = c;
+  }
+  if (!leader) {
+    for (let i = 0; i < cars.length; i++) if (!leader || compareCars(cars[i], leader) < 0) leader = cars[i];
+  }
+
+  g.globalAlpha = 0.17;
+  for (let i = 0; i < cars.length; i++) {
+    const c = cars[i];
+    if (!c.alive && !c.finished && c !== leader) drawCar(g, c, S, OX, OY, '#aab6bd');
+  }
+  g.globalAlpha = 0.5;
+  for (let i = 0; i < cars.length; i++) {
+    const c = cars[i];
+    if (c.finished && c !== leader) drawCar(g, c, S, OX, OY, '#57e39b');
+  }
+  g.globalAlpha = 0.92;
+  for (let i = cars.length - 1; i >= 0; i--) {
+    const c = cars[i];
+    if (c.alive && c !== leader) drawCar(g, c, S, OX, OY, c.color);
+  }
+  g.globalAlpha = 1;
+  if (!leader) return;
+
+  g.setTransform(S, 0, 0, S, OX, OY);
+  if (leader.alive) {
+    const ch = Math.cos(leader.h), sh = Math.sin(leader.h);
+    g.lineWidth = 1.2 / cam.scale;
+    for (let i = 0; i < N_SENS; i++) {
+      const dx = ch * SENSOR_COS[i] - sh * SENSOR_SIN[i];
+      const dy = sh * SENSOR_COS[i] + ch * SENSOR_SIN[i];
+      const d = castRay(tr, leader.x, leader.y, dx, dy, SENSOR_RANGE);
+      const col = 'hsl(' + Math.round(d / SENSOR_RANGE * 165) + ', 92%, 62%)';
+      const hx = leader.x + dx * d, hy = leader.y + dy * d;
+      g.globalAlpha = 0.75;
+      g.strokeStyle = col;
+      g.beginPath(); g.moveTo(leader.x, leader.y); g.lineTo(hx, hy); g.stroke();
+      g.globalAlpha = 1;
+      g.fillStyle = col;
+      g.beginPath(); g.arc(hx, hy, 2.4 / cam.scale, 0, TAU); g.fill();
+    }
+  }
+  g.globalAlpha = leader.alive || leader.finished ? 0.9 : 0.4;
+  g.strokeStyle = '#ffffff';
+  g.lineWidth = 1.4 / cam.scale;
+  g.beginPath(); g.arc(leader.x, leader.y, 15, 0, TAU); g.stroke();
+  g.globalAlpha = leader.alive || leader.finished ? 1 : 0.45;
+  drawCar(g, leader, S, OX, OY, leader.finished ? '#57e39b' : leader.color);
+  g.globalAlpha = 1;
+}
+
+function drawChart() {
+  const c = /** @type {HTMLCanvasElement} */ (el.chart);
+  const w = c.clientWidth, h = c.clientHeight;
+  if (w < 10 || h < 10) return;
+  const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+  if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; }
+  const g = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d'));
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const H = sim.history, span = Math.max(12, H.length);
+  const x0 = 3, x1 = w - 3, y0 = h - 4, y1 = 5;
+  g.lineWidth = 1; g.strokeStyle = 'rgba(255,255,255,0.08)';
+  for (let q = 0; q <= 2; q++) {
+    const yy = Math.round(y0 + (y1 - y0) * q / 2) + 0.5;
+    g.beginPath(); g.moveTo(x0, yy); g.lineTo(x1, yy); g.stroke();
+  }
+  const last = H.length ? H[H.length - 1] : null;
+  setText(el.hChart, last ? 'gen ' + last.gen + ': ' + (100 * last.fitness / N_CHECKPOINTS).toFixed(0) + '%' : '');
+  if (!H.length) return;
+  /** @param {number} i */
+  const px = i => x0 + (i + 0.5) / span * (x1 - x0);
+  /** @param {number} f */
+  const py = f => y0 + (y1 - y0) * Math.max(0, Math.min(1, f / N_CHECKPOINTS));
+  g.beginPath();
+  g.moveTo(px(0), y0);
+  for (let i = 0; i < H.length; i++) g.lineTo(px(i), py(H[i].fitness));
+  g.lineTo(px(H.length - 1), y0);
+  g.closePath();
+  g.fillStyle = 'rgba(255,178,36,0.16)'; g.fill();
+  g.beginPath();
+  for (let i = 0; i < H.length; i++) {
+    if (i === 0) g.moveTo(px(i), py(H[i].fitness)); else g.lineTo(px(i), py(H[i].fitness));
+  }
+  g.strokeStyle = '#ffb224'; g.lineWidth = 1.6; g.lineJoin = 'round'; g.stroke();
+  for (let i = 0; i < H.length; i++) {
+    if (!H[i].finished && H.length > 40) continue;
+    g.fillStyle = H[i].finished ? '#57e39b' : '#ffb224';
+    g.beginPath(); g.arc(px(i), py(H[i].fitness), H[i].finished ? 3 : 1.8, 0, TAU); g.fill();
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   8. UI
+   ════════════════════════════════════════════════════════════════════ */
+const el = {
+  panel: $('panel'), result: $('result'), chart: $('chart'),
+  seedLink: $('seedLink'), hTrack: $('hTrack'), hChart: $('hChart'),
+  hPhase: $('hPhase'), hGen: $('hGen'), hAlive: $('hAlive'),
+  hBestGen: $('hBestGen'), hBestAll: $('hBestAll'), hBestTime: $('hBestTime'), hClock: $('hClock'),
+  speeds: $('speeds'), btnPause: $('btnPause'), btnNew: $('btnNew')
+};
+const ui = { speed: 1, paused: false };
+let lastNow = 0, acc = 0, simRate = 0;
+
+/** @param {HTMLElement} node @param {string} text */
+function setText(node, text) {
+  if (node.textContent !== text) node.textContent = text;
+}
+
+/** @param {number | null} t */
+function fmtTime(t) {
+  return t === null || !Number.isFinite(t) ? '—' : t.toFixed(3) + ' s';
+}
+
+/** @param {number} f fitness in checkpoints */
+function fmtFit(f) {
+  const v = Math.max(0, Math.min(N_CHECKPOINTS, f));
+  return (100 * v / N_CHECKPOINTS).toFixed(1) + '% · cp ' + Math.floor(v) + '/' + N_CHECKPOINTS;
+}
+
+function phaseText() {
+  if (sim.replay) return sim.state === 'run' ? 'Replay · fastest run' : 'Finished';
+  if (sim.state === 'failed') return 'Not learned';
+  if (sim.state === 'done') return 'Finished';
+  if (sim.phase === 'learning') return '1 · Learning';
+  return '2 · Time attack ' + sim.roundTimes.length + ' of 2';
+}
+
+function updateHud() {
+  const gap = sim.track.length / N_CHECKPOINTS, cars = sim.cars;
+  let genBest = 0, done = 0;
+  for (let i = 0; i < cars.length; i++) {
+    const c = cars[i];
+    const f = c.finished ? N_CHECKPOINTS : Math.max(0, c.maxS / gap);
+    if (f > genBest) genBest = f;
+    if (c.finished) done++;
+  }
+  const ever = Math.max(genBest, sim.best ? sim.best.fitness : 0);
+  setText(el.hPhase, phaseText());
+  setText(el.hGen, sim.replay && sim.best ? sim.best.gen + ' (replay)' : sim.gen + ' / ' + MAX_GEN);
+  setText(el.hAlive, sim.alive + ' / ' + (sim.replay ? 1 : POP) + (done && !sim.replay ? ' · ' + done + ' home' : ''));
+  setText(el.hBestGen, fmtFit(genBest));
+  setText(el.hBestAll, fmtFit(ever));
+  setText(el.hBestTime, sim.best && sim.best.finished ? fmtTime(sim.best.time) : '—');
+  setText(el.hClock, (sim.step * DT).toFixed(1) + ' s · ×' + (simRate < 10 ? simRate.toFixed(1) : simRate.toFixed(0)));
+}
+
+function showResult() {
+  const b = sim.best;
+  let html;
+  if (sim.state === 'failed' || !b || !b.finished) {
+    html = '<h2>Track not learned</h2>' +
+      '<p>No car completed a lap within <strong>' + MAX_GEN + ' generations</strong> on seed ' + sim.seed +
+      '. Best progress: <strong>' + fmtFit(b ? b.fitness : 0) + '</strong>. ' +
+      'This track could not be learned — try another one.</p>' +
+      '<div class="acts"><button type="button" class="on" data-act="new">New track</button>' +
+      '<button type="button" data-act="restart">Start over</button>' +
+      '<button type="button" data-act="new">Another seed</button></div>';
+  } else {
+    const labels = ['First finish', 'Time attack 1', 'Time attack 2'];
+    let rows = '';
+    for (let i = 0; i < sim.roundTimes.length; i++) {
+      const t = sim.roundTimes[i];
+      rows += '<tr' + (t === b.time ? ' class="top"' : '') + '><td>' + labels[i] + '</td><td>gen ' +
+        (sim.firstFinishGen + i) + '</td><td>' + fmtTime(t) + '</td></tr>';
+    }
+    const first = sim.roundTimes[0];
+    const gain = first !== null && first !== undefined ? first - b.time : 0;
+    html = '<h2>Lap learned</h2>' +
+      '<p>First car reached the goal in <strong>generation ' + sim.firstFinishGen + '</strong>.</p>' +
+      '<table>' + rows + '</table>' +
+      '<div class="big"><span>Overall best' + (gain > 0 ? ' (−' + gain.toFixed(3) + ' s)' : '') + '</span><b>' +
+      fmtTime(b.time) + '</b></div>' +
+      (sim.replay ? '<p class="note">Replay finished in <strong>' + fmtTime(sim.replayTime) + '</strong>.</p>' : '') +
+      '<div class="acts"><button type="button" class="on" data-act="replay">Replay fastest run</button>' +
+      '<button type="button" data-act="restart">Start over, same track</button>' +
+      '<button type="button" data-act="new">New track</button></div>';
+  }
+  el.result.innerHTML = html;
+  el.result.hidden = false;
+}
+
+function onGenerationChanged() {
+  drawChart();
+}
+
+function onRunEnded() {
+  drawChart();
+  showResult();
+}
+
+function onReplayStarted() {
+  el.result.hidden = true;
+  acc = 0;
+  if (ui.speed === 0) setSpeed(1);
+  setPaused(false);
+}
+
+/** @param {number} v 1, 2, 5 or 0 for fast-forward */
+function setSpeed(v) {
+  ui.speed = v;
+  acc = 0;
+  const buttons = el.speeds.querySelectorAll('button');
+  for (let i = 0; i < buttons.length; i++) {
+    buttons[i].classList.toggle('on', Number(buttons[i].getAttribute('data-speed')) === v);
+  }
+}
+
+/** @param {boolean} p */
+function setPaused(p) {
+  ui.paused = p;
+  acc = 0;
+  setText(el.btnPause, p ? 'Resume' : 'Pause');
+  el.btnPause.classList.toggle('on', p);
+}
+
+/** Size the canvas, fit the camera to the part of the window the panel leaves free. */
+function layout() {
+  dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+  const w = Math.max(100, window.innerWidth), h = Math.max(100, window.innerHeight);
+  view.width = Math.round(w * dpr);
+  view.height = Math.round(h * dpr);
+  const pr = el.panel.getBoundingClientRect();
+  let left = 0, top = 0;
+  if (pr.width > w * 0.6) top = Math.min(pr.bottom, h * 0.6); else left = Math.min(pr.right, w * 0.6);
+  const pad = 26, b = sim.track.bounds;
+  const aw = Math.max(60, w - left - pad * 2), ah = Math.max(60, h - top - pad * 2);
+  const bw = b.maxX - b.minX, bh = b.maxY - b.minY;
+  cam.scale = Math.min(aw / bw, ah / bh);
+  cam.ox = left + pad + (aw - bw * cam.scale) / 2 - b.minX * cam.scale;
+  cam.oy = top + pad + (ah - bh * cam.scale) / 2 - b.minY * cam.scale;
+  el.result.style.left = (left + (w - left) / 2) + 'px';
+  el.result.style.top = (top + (h - top) / 2) + 'px';
+  el.result.style.maxWidth = Math.max(220, w - left - 24) + 'px';
+  renderTrackLayer();
+  drawChart();
+}
+
+/** Start learning from scratch; the same seed always gives the same run. */
+function init(seed) {
+  sim.seed = seed >>> 0;
+  sim.rng = makeRng(sim.seed);
+  sim.track = generateTrack(sim.rng);
+  sim.gen = 1;
+  sim.phase = 'learning';
+  sim.state = 'run';
+  sim.replay = false;
+  sim.replayTime = null;
+  sim.history = [];
+  sim.best = null;
+  sim.firstFinishGen = 0;
+  sim.roundTimes = [];
+  const nets = [];
+  for (let i = 0; i < POP; i++) nets.push(randomNet(sim.rng));
+  spawnGeneration(nets, false);
+
+  el.result.hidden = true;
+  acc = 0;
+  setText(el.seedLink, String(sim.seed));
+  el.seedLink.setAttribute('href', '?seed=' + sim.seed);
+  setText(el.hTrack, 'Track ' + Math.round(sim.track.length) + ' u · ' + sim.track.tight +
+    ' tight corners · longest straight ' + Math.round(sim.track.straight) + ' u');
+  setPaused(false);
+  layout();
+}
+
+function newTrack() {
+  let s = freshSeed();
+  if (s === sim.seed) s = (s + 1) % 1000000;
+  init(s);
+}
+
+/** @param {number} now */
+function frame(now) {
+  requestAnimationFrame(frame);
+  const elapsed = Math.min(0.1, Math.max(0, (now - lastNow) / 1000));
+  lastNow = now;
+  let steps = 0;
+  if (!ui.paused && sim.state === 'run') {
+    const t0 = performance.now();
+    if (ui.speed === 0) {
+      do { stepSim(); steps++; } while (sim.state === 'run' && performance.now() - t0 < FF_BUDGET_MS);
+    } else {
+      // the speed only decides how many identical fixed steps run per frame
+      acc += elapsed * ui.speed;
+      const maxAcc = DT * ui.speed * 4;
+      if (acc > maxAcc) acc = maxAcc;
+      while (acc >= DT && sim.state === 'run') {
+        stepSim(); steps++; acc -= DT;
+        if (performance.now() - t0 > 14) { acc = 0; break; }
+      }
+    }
+  }
+  if (elapsed > 0) simRate += (steps * DT / elapsed - simRate) * 0.12;
+  render();
+  updateHud();
+}
+
+el.speeds.addEventListener('click', e => {
+  const t = /** @type {HTMLElement} */ (e.target);
+  const v = t && t.getAttribute ? t.getAttribute('data-speed') : null;
+  if (v !== null) setSpeed(Number(v));
+});
+el.btnPause.addEventListener('click', () => setPaused(!ui.paused));
+el.btnNew.addEventListener('click', newTrack);
+el.result.addEventListener('click', e => {
+  const t = /** @type {HTMLElement} */ (e.target);
+  const act = t && t.getAttribute ? t.getAttribute('data-act') : null;
+  if (act === 'replay') startReplay();
+  else if (act === 'restart') init(sim.seed);
+  else if (act === 'new') newTrack();
+});
+window.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === 'Space') {
+    if (e.target instanceof HTMLButtonElement) return;
+    e.preventDefault();
+    setPaused(!ui.paused);
+  } else if (e.key === '1') setSpeed(1);
+  else if (e.key === '2') setSpeed(2);
+  else if (e.key === '3') setSpeed(5);
+  else if (e.key === '4') setSpeed(0);
+});
+window.addEventListener('resize', layout);
+
+const urlSeed = seedFromUrl();
+init(urlSeed === null ? freshSeed() : urlSeed);
+lastNow = performance.now();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
