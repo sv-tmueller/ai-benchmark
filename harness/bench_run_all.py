@@ -77,7 +77,7 @@ if str(REPO_ROOT) not in sys.path:
 from harness.modes._common import (EFFORT_LEVELS, model_tag, printable, run_tag,  # noqa: E402
                                     session_effort)
 
-# The 14 prompts of the one-shot arm, in ledger order: every prompt under
+# The 15 prompts of the one-shot arm, in ledger order: every prompt under
 # prompts/. A unit test checks this against the README ledger table and the
 # prompt files.
 ARM_PROMPTS = (
@@ -92,6 +92,7 @@ ARM_PROMPTS = (
     "game-mario-kart",
     "game-weichensteller",
     "game-rubiks-cube",
+    "sim-neuro-racers",
     "creative-water-bottle",
     "reasoning-seating-puzzle",
     "servicenow-loaner-request",

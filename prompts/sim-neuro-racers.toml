@@ -1,0 +1,56 @@
+# New prompt: 100 AI-driven cars learn a random 2D track by neuroevolution.
+# Filed as a simulation, not a game: the viewer watches and tunes, nobody
+# drives. Follows the melon-jelly pattern (#23): one self-contained HTML file,
+# harness-neutral deliverable sentence, self-check block at the end.
+id          = "sim-neuro-racers"
+title       = "Neuro Racers: 100 cars learn a random 2D track by neuroevolution"
+category    = "simulation-generation"
+difficulty  = "hard"
+save_as     = "html"
+file_prefix = "neuro-racers"
+
+[user]
+text = '''
+Build "Neuro Racers": a single, self-contained HTML file (no CDN, no external assets, no build step) in which 100 AI-controlled cars learn to drive a randomly generated 2D race track by neuroevolution. Use plain JavaScript with JSDoc types and Canvas 2D or WebGL. The deliverable is one file, neuro-racers.html, starting with <!DOCTYPE html>, no markdown fences, no explanations.
+
+GOAL
+A watchable learning simulation: the first generation crashes almost at once, later generations get further along the track, one car eventually reaches the finish line, and two more rounds then push the best track time down. The viewer watches; nobody steers a car.
+
+TRACK
+- Generated from a seeded random number generator: a smooth, closed loop with a mix of straights, gentle curves and at least two tight corners, built from a spline with a constant track width. The track must not cross or touch itself.
+- A start/finish line on the loop. A run is one full lap: cars start behind the line and reach the goal when they cross it again after passing every checkpoint in order.
+- Show the seed. "New track" generates a new seed and track and resets all learning; a ?seed=<number> URL parameter reproduces a track.
+
+CARS AND PHYSICS
+- 100 cars per generation, all starting from the same grid position and heading.
+- Top-down car model with throttle, braking, steering that tightens at low speed and loosens at high speed, a top speed, and friction or lateral grip. A fixed physics timestep, independent of the frame rate.
+- A car whose body leaves the track (any corner outside the track edge) is out: it stops, is drawn faded, and stays out for the rest of the generation.
+- A car that makes no progress along the track for 3 seconds of simulated time is also out, so cars that stand still or circle never stall a generation. Driving backwards never counts as progress.
+
+AI
+- Each car has its own small feed-forward neural network: inputs are at least five distance sensors (rays to the track edge across the car's forward arc) plus the car's speed; outputs are steering and throttle/brake. Draw the sensor rays of the leading car.
+- The cars know only their sensors and speed: no hard-coded racing line, no centerline following, no scripted steering. Driving skill must come from evolution alone.
+- Fitness is progress along the track (checkpoints passed plus distance to the next one); a car that reaches the goal is ranked by its time, faster is better.
+
+GENERATIONS
+- A generation ends when every car is out or has finished. The next generation then starts at once from the start line.
+- The best network of the ending generation passes to the next one unchanged (elitism, at least one copy). The rest of the 100 cars are mutated copies of the best (crossover among the top few is allowed). If a generation does worse than the best so far, the next one breeds from the best-ever network instead.
+- Phase 1, Learning: generations repeat until the first car reaches the goal. Record that generation number and its time.
+- Phase 2, Time attack: exactly two more generations, breeding from the fastest finisher so far, each recording its fastest time.
+- All randomness (track, initial networks, mutations) comes from one seeded random number generator; Math.random is not used. Without ?seed= each page load picks a new random seed, so every run learns differently. With the same seed a run repeats exactly: same track, same generation of the first finish, same times.
+- Then the simulation stops and shows a result panel: generation that first reached the goal, the best time of each of the three finishing rounds, the overall best time, and a button that replays the fastest run (one car, same track) and one that starts over on the same track.
+
+UI
+- HUD: phase, generation number, cars still running out of 100, best progress of this generation and of all time, best time so far.
+- A small chart of best fitness per generation.
+- Speed control: 1x, 2x, 5x and a fast-forward mode that runs as many physics steps per frame as the frame budget allows. Simulation results must not depend on the chosen speed.
+- Pause/resume and a "New track" button. Responsive full-window canvas, devicePixelRatio aware; the camera fits the whole track.
+
+PERFORMANCE AND QUALITY
+- Stable 60 FPS at 1x with 100 cars on a mid-range laptop.
+- The default parameters must let a car reach the goal on a typical generated track within a few minutes of fast-forward; if a track cannot be learned after 300 generations, say so on screen and offer "New track".
+- Clean structure: separate sections for track generation, physics, neural network, evolution, rendering and UI. Comment only non-obvious logic.
+
+SELF-CHECK BEFORE ANSWERING
+Verify mentally: (1) the file opens offline and the first generation starts without any click, (2) cars leaving the track or stalling are out and a new generation starts when all are out, (3) the best network carries over and progress improves over generations, (4) after the first finish exactly two more rounds run and the result panel shows all times, (5) the same seed gives the same run and speed changes do not change the outcome, (6) there are no errors in the browser console.
+'''

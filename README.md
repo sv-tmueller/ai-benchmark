@@ -7,8 +7,8 @@ prompt, an `.xml` update set that imports into an instance.
 
 Two things live here:
 
-- **`prompts/`** — 14 TOML prompt definitions: eleven games and 3D scenes,
-  one creative-writing task, one reasoning task and one ServiceNow build task.
+- **`prompts/`** — 15 TOML prompt definitions: eleven games and 3D scenes,
+  one simulation, one creative-writing task, one reasoning task and one ServiceNow build task.
 - **`results/`** — the collected outputs, one folder per prompt, each
   deliverable next to a `.meta.json` sidecar.
 
@@ -63,6 +63,12 @@ name) and a `[system]`/`[user]` text pair.
 | `game-weichensteller.toml` | HTML: model-railway junction game | Internet — Three.js from a CDN |
 | `game-rubiks-cube.toml` | HTML: 3D Rubik's cube to scramble and solve by hand | Internet — Three.js from a CDN |
 
+### Simulations
+
+| Prompt | Deliverable | Runtime needs |
+|---|---|---|
+| `sim-neuro-racers.toml` | HTML: 100 cars learn a random 2D track by neuroevolution, then two time-attack rounds | None — fully offline |
+
 ### Text tasks
 
 | Prompt | Deliverable | Runtime needs |
@@ -113,7 +119,7 @@ below is the ledger for Claude Fable 5.2.
 
 **How to run.** Start a batch with `/bench-run` and no arguments from a
 checkout of `main` that matches `origin/main` with no tracked changes
-(untracked files don't matter). It lists the arm's 14 prompts numbered in
+(untracked files don't matter). It lists the arm's 15 prompts numbered in
 ledger order, marks each one that already has a result on `origin/main` or in
 an open PR for your model and effort level, and asks which to run: `all`, or
 numbers such as `2`, `1,4,7`, `3-6` or `1,3-5`; any other answer is asked
@@ -140,7 +146,7 @@ selected prompts would run or be skipped, and the exact child command, and
 starts nothing; `/bench-run all --dry-run` does this for the whole arm. A
 prompt that already has a result on `origin/main` or in an open PR is skipped
 even when selected, so re-typing `/bench-run all` after an interruption
-resumes the arm, and after CI turns green it skips all 14 and reaches the
+resumes the arm, and after CI turns green it skips all 15 and reaches the
 final merge step again (the
 helper runs `harness/merge_results.py` when that file exists, otherwise it
 lists the open PRs). A single prompt still runs with `/bench-run <prompt-id>`,
@@ -193,6 +199,7 @@ for example `generated (high, max), review pending`.
 | `game-mario-kart` | HTML | `results/mario-kart/mario-kart_claude_fable_5_2_<effort>.html` | generated (medium), review pending |
 | `game-weichensteller` | HTML | `results/weichensteller/weichensteller_claude_fable_5_2_<effort>.html` | generated (medium), review pending |
 | `game-rubiks-cube` | HTML | `results/rubiks-cube/rubiks-cube_claude_fable_5_2_<effort>.html` | generated (medium), review pending |
+| `sim-neuro-racers` | HTML | `results/neuro-racers/neuro-racers_claude_fable_5_2_<effort>.html` | not run |
 | `creative-water-bottle` | HTML | `results/creative-water-bottle/creative-water-bottle_claude_fable_5_2_<effort>.html` | generated (medium), review pending |
 | `reasoning-seating-puzzle` | HTML | `results/reasoning-seating-puzzle/reasoning-seating-puzzle_claude_fable_5_2_<effort>.html` | not run |
 | `servicenow-loaner-request` | XML | `results/servicenow-loaner-request/servicenow-loaner-request_claude_fable_5_2_<effort>.xml` | generated (medium), review pending |
