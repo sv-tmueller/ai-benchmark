@@ -1,0 +1,1075 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neuro Racers</title>
+<style>
+  :root { color-scheme: dark; --bg:#0d1117; --panel:rgba(16,20,28,.84); --line:rgba(255,255,255,.13); --txt:#e6edf3; --dim:#8b97a6; --acc:#ffd23f; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--txt); font:13px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  canvas#view { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  .panel { position:fixed; background:var(--panel); border:1px solid var(--line); border-radius:10px; backdrop-filter:blur(6px); }
+  #hud { top:10px; left:10px; width:236px; padding:10px 12px 8px; }
+  #hud h1 { margin:0 0 6px; font-size:15px; letter-spacing:.05em; }
+  .row { display:flex; justify-content:space-between; gap:8px; padding:1.5px 0; }
+  .row span { color:var(--dim); }
+  .row b { font-variant-numeric:tabular-nums; text-align:right; font-weight:600; }
+  #chartTitle { margin-top:8px; color:var(--dim); font-size:11px; }
+  #chart { width:100%; height:84px; display:block; margin-top:2px; }
+  #hint { margin-top:6px; color:var(--dim); font-size:11px; }
+  #bar { top:10px; right:10px; display:flex; gap:6px; padding:6px; flex-wrap:wrap; justify-content:flex-end; align-items:center; }
+  .grp { display:flex; gap:4px; }
+  button { font:inherit; color:var(--txt); background:#1d2633; border:1px solid var(--line); border-radius:7px; padding:6px 10px; cursor:pointer; }
+  button:hover { background:#273449; }
+  button.on { background:#2f6feb; border-color:#2f6feb; }
+  button:focus-visible { outline:2px solid var(--acc); outline-offset:1px; }
+  #modal { top:50%; left:50%; transform:translate(-50%,-50%); width:min(460px, calc(100vw - 24px)); padding:18px 20px; z-index:5; }
+  #modal h2 { margin:0 0 8px; font-size:18px; }
+  #modal p { margin:6px 0; }
+  #modal table { width:100%; border-collapse:collapse; margin:10px 0; font-variant-numeric:tabular-nums; }
+  #modal td { padding:4px 6px; border-bottom:1px solid var(--line); }
+  #modal td:last-child { text-align:right; font-weight:600; }
+  #modal tr.best td { color:var(--acc); }
+  .btns { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  #banner { bottom:14px; left:50%; transform:translateX(-50%); padding:8px 12px; display:flex; gap:12px; align-items:center; z-index:4; }
+  .hidden { display:none !important; }
+  @media (max-width:759px) {
+    #hud { top:56px; width:calc(100vw - 20px); }
+    #chart { height:56px; }
+    #bar { left:10px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="hud" class="panel">
+  <h1>NEURO RACERS</h1>
+  <div class="row"><span>Seed</span><b id="hSeed"></b></div>
+  <div class="row"><span>Phase</span><b id="hPhase"></b></div>
+  <div class="row"><span>Generation</span><b id="hGen"></b></div>
+  <div class="row"><span>Cars running</span><b id="hAlive"></b></div>
+  <div class="row"><span>Best progress (this gen)</span><b id="hGenProg"></b></div>
+  <div class="row"><span>Best progress (all time)</span><b id="hAllProg"></b></div>
+  <div class="row"><span>Best time so far</span><b id="hTime"></b></div>
+  <div id="chartTitle">Best progress per generation (%)</div>
+  <canvas id="chart"></canvas>
+  <div id="hint">Reproduce this track: add ?seed=<span id="hSeedHint"></span> to the URL.</div>
+</div>
+
+<div id="bar" class="panel">
+  <div class="grp" id="speedGrp">
+    <button data-speed="1" class="on">1x</button>
+    <button data-speed="2">2x</button>
+    <button data-speed="5">5x</button>
+    <button data-speed="ff">Fast-forward</button>
+  </div>
+  <button id="pauseBtn">Pause</button>
+  <button id="newBtn">New track</button>
+</div>
+
+<div id="modal" class="panel hidden"></div>
+<div id="banner" class="panel hidden">
+  <span id="bannerText"></span>
+  <button data-act="back">Back to results</button>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* ============================== Config ============================== */
+
+const CFG = {
+  carCount: 100,
+  dt: 1 / 120,            // fixed physics step (s)
+  maxGenerations: 300,
+  attackRounds: 2,
+  trackWidth: 72,
+  spacing: 8,             // centerline sample spacing (world units)
+  carLen: 20,
+  carWid: 10,
+  wheelbase: 12,
+  vmax: 240,
+  accel: 200,
+  brake: 420,
+  roll: 6,
+  gripRate: 7,            // lateral velocity decay (1/s)
+  maxSteer: 0.6,
+  steerSpeedRef: 90,      // steering loosens as speed rises past this
+  stallTime: 3,
+  stallDist: 25,          // progress needed within stallTime (world units)
+  rayAngles: [-70, -45, -20, 0, 20, 45, 70].map(d => d * Math.PI / 180),
+  rayMax: 200,
+  rayStep: 8,
+  hidden: 10,
+  startBehind: 6,         // start grid is this many samples behind the line
+};
+const NN_IN = CFG.rayAngles.length + 1;
+const NN_HID = CFG.hidden;
+const NN_OUT = 2;
+const NN_SIZE = (NN_IN + 1) * NN_HID + (NN_HID + 1) * NN_OUT;
+const GRIP_DECAY = Math.exp(-CFG.gripRate * CFG.dt);
+const RAY_COS = CFG.rayAngles.map(a => Math.cos(a));
+const RAY_SIN = CFG.rayAngles.map(a => Math.sin(a));
+
+const MUT_LEARN = [
+  { rate: 0.05, sigma: 0.10 }, { rate: 0.10, sigma: 0.20 }, { rate: 0.20, sigma: 0.15 },
+  { rate: 0.10, sigma: 0.40 }, { rate: 0.30, sigma: 0.30 }, { rate: 0.05, sigma: 0.80 },
+  { rate: 0.02, sigma: 0.05 },
+];
+const MUT_ATTACK = [
+  { rate: 0.03, sigma: 0.03 }, { rate: 0.06, sigma: 0.05 }, { rate: 0.10, sigma: 0.08 },
+  { rate: 0.15, sigma: 0.12 }, { rate: 0.25, sigma: 0.20 },
+];
+
+/* ============================== Seeded RNG ============================== */
+
+/** @typedef {() => number} Rng */
+
+/** @param {number} seed @returns {Rng} */
+function createRng(seed) {
+  let a = seed >>> 0;
+  const next = () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  next(); next(); next();
+  return next;
+}
+
+/** @param {Rng} rng */
+function gauss(rng) {
+  const u = Math.max(rng(), 1e-12);
+  const v = rng();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+
+/** Only used to pick a fresh seed when none is given; the simulation itself never touches it. */
+function randomSeed() {
+  let u;
+  try { u = crypto.getRandomValues(new Uint32Array(1))[0]; } catch (e) { u = Date.now() >>> 0; }
+  return 100000 + (u % 900000);
+}
+
+function seedFromUrl() {
+  const raw = new URLSearchParams(window.location.search).get('seed');
+  if (raw !== null && /^\d{1,10}$/.test(raw.trim())) return Number(raw.trim()) % 4294967296;
+  return null;
+}
+
+/* ============================== Track generation ============================== */
+
+/**
+ * @typedef {Object} Track
+ * @property {Float64Array} xs @property {Float64Array} ys centerline samples
+ * @property {Float64Array} tx @property {Float64Array} ty unit tangents
+ * @property {Float64Array} nx @property {Float64Array} ny unit left normals
+ * @property {Float64Array} radius local curvature radius
+ * @property {Float64Array} lx @property {Float64Array} ly @property {Float64Array} rx @property {Float64Array} ry edges
+ * @property {number} N @property {number} spacing @property {number} length @property {number} cpStep
+ * @property {{minX:number,maxX:number,minY:number,maxY:number}} bbox
+ * @property {(x:number, y:number) => boolean} inside
+ */
+
+function catmullRomLoop(pts, sub) {
+  const n = pts.length, out = [];
+  for (let i = 0; i < n; i++) {
+    const p0 = pts[(i - 1 + n) % n], p1 = pts[i], p2 = pts[(i + 1) % n], p3 = pts[(i + 2) % n];
+    for (let k = 0; k < sub; k++) {
+      const t = k / sub, t2 = t * t, t3 = t2 * t;
+      const pt = [0, 0];
+      for (let c = 0; c < 2; c++) {
+        pt[c] = 0.5 * (2 * p1[c] + (-p0[c] + p2[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t2 + (-p0[c] + 3 * p1[c] - 3 * p2[c] + p3[c]) * t3);
+      }
+      out.push(pt);
+    }
+  }
+  return out;
+}
+
+/** Resample a closed polyline to N evenly spaced points. */
+function resampleLoop(poly, spacing) {
+  const m = poly.length;
+  const cum = new Float64Array(m + 1);
+  for (let i = 0; i < m; i++) {
+    const a = poly[i], b = poly[(i + 1) % m];
+    cum[i + 1] = cum[i] + Math.hypot(b[0] - a[0], b[1] - a[1]);
+  }
+  const total = cum[m];
+  const N = Math.round(total / spacing);
+  if (N < 120 || N > 1000) return null;
+  const step = total / N;
+  const xs = new Float64Array(N), ys = new Float64Array(N);
+  let seg = 0;
+  for (let k = 0; k < N; k++) {
+    const target = k * step;
+    while (seg < m - 1 && cum[seg + 1] < target) seg++;
+    const a = poly[seg], b = poly[(seg + 1) % m];
+    const len = cum[seg + 1] - cum[seg];
+    const f = len > 0 ? (target - cum[seg]) / len : 0;
+    xs[k] = a[0] + (b[0] - a[0]) * f;
+    ys[k] = a[1] + (b[1] - a[1]) * f;
+  }
+  return { xs, ys, N, spacing: step, length: total };
+}
+
+function computeProps(t) {
+  const { xs, ys, N } = t;
+  const tx = new Float64Array(N), ty = new Float64Array(N);
+  const nx = new Float64Array(N), ny = new Float64Array(N);
+  const radius = new Float64Array(N);
+  for (let i = 0; i < N; i++) {
+    const ip = (i + 1) % N, im = (i - 1 + N) % N;
+    const dx = xs[ip] - xs[im], dy = ys[ip] - ys[im];
+    const l = Math.hypot(dx, dy) || 1;
+    tx[i] = dx / l; ty[i] = dy / l;
+    nx[i] = -ty[i]; ny[i] = tx[i];
+  }
+  const K = 4;
+  for (let i = 0; i < N; i++) {
+    const a = (i - K + N) % N, b = (i + K) % N;
+    const ax = xs[i] - xs[a], ay = ys[i] - ys[a];
+    const bx = xs[b] - xs[i], by = ys[b] - ys[i];
+    const ang = Math.abs(Math.atan2(ax * by - ay * bx, ax * bx + ay * by));
+    radius[i] = ang < 1e-4 ? 1e6 : (K * t.spacing) / ang;
+  }
+  t.tx = tx; t.ty = ty; t.nx = nx; t.ny = ny; t.radius = radius;
+}
+
+function randomControlPoints(rng) {
+  const n = 10 + Math.floor(rng() * 5);
+  const base = 420;
+  const spikes = new Set();
+  const nSpikes = 2 + Math.floor(rng() * 2);
+  while (spikes.size < nSpikes) spikes.add(Math.floor(rng() * n));
+  const phase = rng() * Math.PI * 2;
+  const pts = [];
+  for (let i = 0; i < n; i++) {
+    const ang = phase + (i + (rng() - 0.5) * 0.5) * (2 * Math.PI / n);
+    let r = base * (0.62 + rng() * 0.7);
+    if (spikes.has(i)) r *= rng() < 0.5 ? 1.35 + rng() * 0.3 : 0.55 + rng() * 0.15;
+    pts.push([Math.cos(ang) * r, Math.sin(ang) * r]);
+  }
+  if (rng() < 0.5) pts.reverse();
+  return pts;
+}
+
+function fallbackPoints() {
+  const pts = [];
+  for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI / 6;
+    const r = 420 * (1 + 0.18 * Math.sin(2 * a));
+    pts.push([Math.cos(a) * r, Math.sin(a) * r]);
+  }
+  return pts;
+}
+
+function buildCenterline(pts) {
+  const t = resampleLoop(catmullRomLoop(pts, 24), CFG.spacing);
+  if (!t) return null;
+  computeProps(t);
+  return t;
+}
+
+/** Sharp enough corners to count, no self-contact, no corner so tight the inner edge folds over. */
+function trackIsValid(t, needTight) {
+  const W = CFG.trackWidth, N = t.N;
+  let minR = Infinity;
+  for (let i = 0; i < N; i++) if (t.radius[i] < minR) minR = t.radius[i];
+  if (minR < 0.85 * W) return false;
+
+  const thr = 2.0 * W;
+  let runs = 0, allTight = true;
+  for (let i = 0; i < N; i++) {
+    const cur = t.radius[i] < thr, prev = t.radius[(i - 1 + N) % N] < thr;
+    if (!cur) allTight = false;
+    if (cur && !prev) runs++;
+  }
+  if (allTight || runs < needTight || runs > 6) return false;
+
+  const minGap = Math.ceil(2.5 * W / t.spacing);
+  const lim = (1.45 * W) * (1.45 * W);
+  for (let i = 0; i < N; i++) {
+    for (let j = i + minGap; j < N; j++) {
+      if (Math.min(j - i, N - (j - i)) < minGap) continue;
+      const dx = t.xs[i] - t.xs[j], dy = t.ys[i] - t.ys[j];
+      if (dx * dx + dy * dy < lim) return false;
+    }
+  }
+  return true;
+}
+
+/** @param {Rng} rng @returns {Track} */
+function generateTrack(rng) {
+  for (let attempt = 0; attempt < 600; attempt++) {
+    const needTight = attempt < 300 ? 2 : attempt < 450 ? 1 : 0;
+    const t = buildCenterline(randomControlPoints(rng));
+    if (t && trackIsValid(t, needTight)) return finalizeTrack(t);
+  }
+  return finalizeTrack(buildCenterline(fallbackPoints()));
+}
+
+function finalizeTrack(raw) {
+  const N = raw.N, W = CFG.trackWidth;
+
+  // Put the start/finish line just before the straightest stretch.
+  let bestI = 0, bestK = Infinity;
+  for (let i = 0; i < N; i++) {
+    let kmax = 0;
+    for (let o = -10; o <= 30; o++) {
+      const k = 1 / raw.radius[(i + o + N) % N];
+      if (k > kmax) kmax = k;
+    }
+    if (kmax < bestK) { bestK = kmax; bestI = i; }
+  }
+  const xs = new Float64Array(N), ys = new Float64Array(N);
+  for (let k = 0; k < N; k++) { xs[k] = raw.xs[(k + bestI) % N]; ys[k] = raw.ys[(k + bestI) % N]; }
+  /** @type {any} */
+  const t = { xs, ys, N, spacing: raw.spacing, length: raw.length };
+  computeProps(t);
+
+  const lx = new Float64Array(N), ly = new Float64Array(N), rx = new Float64Array(N), ry = new Float64Array(N);
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (let i = 0; i < N; i++) {
+    lx[i] = xs[i] + t.nx[i] * W / 2; ly[i] = ys[i] + t.ny[i] * W / 2;
+    rx[i] = xs[i] - t.nx[i] * W / 2; ry[i] = ys[i] - t.ny[i] * W / 2;
+    minX = Math.min(minX, lx[i], rx[i]); maxX = Math.max(maxX, lx[i], rx[i]);
+    minY = Math.min(minY, ly[i], ry[i]); maxY = Math.max(maxY, ly[i], ry[i]);
+  }
+  t.lx = lx; t.ly = ly; t.rx = rx; t.ry = ry;
+  t.bbox = { minX, maxX, minY, maxY };
+  t.cpStep = Math.max(4, Math.round(N / 40));
+
+  // Occupancy grid: constant-time "is this point on the track" for physics and sensors.
+  const cs = 2, margin = 40;
+  const gx0 = minX - margin, gy0 = minY - margin;
+  const gw = Math.ceil((maxX - minX + 2 * margin) / cs) + 1;
+  const gh = Math.ceil((maxY - minY + 2 * margin) / cs) + 1;
+  const mask = new Uint8Array(gw * gh);
+  const r = W / 2, r2 = r * r;
+  for (let i = 0; i < N; i++) {
+    const x = xs[i], y = ys[i];
+    const ix0 = Math.max(0, Math.floor((x - r - gx0) / cs)), ix1 = Math.min(gw - 1, Math.floor((x + r - gx0) / cs));
+    const iy0 = Math.max(0, Math.floor((y - r - gy0) / cs)), iy1 = Math.min(gh - 1, Math.floor((y + r - gy0) / cs));
+    for (let iy = iy0; iy <= iy1; iy++) {
+      const py = gy0 + (iy + 0.5) * cs - y;
+      for (let ix = ix0; ix <= ix1; ix++) {
+        const px = gx0 + (ix + 0.5) * cs - x;
+        if (px * px + py * py <= r2) mask[iy * gw + ix] = 1;
+      }
+    }
+  }
+  t.inside = (x, y) => {
+    const ix = Math.floor((x - gx0) / cs), iy = Math.floor((y - gy0) / cs);
+    if (ix < 0 || iy < 0 || ix >= gw || iy >= gh) return false;
+    return mask[iy * gw + ix] === 1;
+  };
+  return t;
+}
+
+/* ============================== Neural network ============================== */
+
+function randomGenome(rng) {
+  const g = new Float64Array(NN_SIZE);
+  for (let k = 0; k < NN_SIZE; k++) g[k] = gauss(rng) * 0.7;
+  return g;
+}
+
+const hidBuf = new Float64Array(NN_HID);
+const outBuf = new Float64Array(NN_OUT);
+
+/** Feed-forward net: inputs -> tanh hidden -> tanh outputs [steer, throttle]. */
+function forward(w, inp) {
+  let p = 0;
+  for (let h = 0; h < NN_HID; h++) {
+    let s = w[p++];
+    for (let i = 0; i < NN_IN; i++) s += w[p++] * inp[i];
+    hidBuf[h] = Math.tanh(s);
+  }
+  for (let o = 0; o < NN_OUT; o++) {
+    let s = w[p++];
+    for (let h = 0; h < NN_HID; h++) s += w[p++] * hidBuf[h];
+    outBuf[o] = Math.tanh(s);
+  }
+}
+
+/* ============================== Car physics ============================== */
+
+/**
+ * @typedef {Object} Car
+ * @property {number} index @property {Float64Array} genome
+ * @property {number} x @property {number} y @property {number} h @property {number} vx @property {number} vy
+ * @property {boolean} alive @property {boolean} finished @property {number|null} time
+ * @property {number} idx nearest centerline sample @property {number} unr unrolled sample index
+ * @property {number} prog best unrolled sample index so far (never decreases)
+ * @property {number} mark @property {number} stall @property {number} sPrev @property {number} crossT
+ * @property {number} fit @property {Float64Array} rays @property {Float64Array} inp
+ */
+
+/** @returns {Car} */
+function createCar(genome, track, index) {
+  const i0 = (track.N - CFG.startBehind) % track.N;
+  const x = track.xs[i0], y = track.ys[i0];
+  return {
+    index, genome, x, y, h: Math.atan2(track.ty[i0], track.tx[i0]), vx: 0, vy: 0,
+    alive: true, finished: false, time: null,
+    idx: i0, unr: -CFG.startBehind, prog: -CFG.startBehind, mark: -CFG.startBehind, stall: 0,
+    sPrev: (x - track.xs[0]) * track.tx[0] + (y - track.ys[0]) * track.ty[0], crossT: -1,
+    fit: 0, rays: new Float64Array(CFG.rayAngles.length), inp: new Float64Array(NN_IN),
+  };
+}
+
+function castRay(track, x, y, dx, dy) {
+  const max = CFG.rayMax, step = CFG.rayStep;
+  let d = 0;
+  while (d < max) {
+    const nd = Math.min(max, d + step);
+    if (!track.inside(x + dx * nd, y + dy * nd)) {
+      let lo = d, hi = nd;
+      for (let k = 0; k < 3; k++) {
+        const mid = (lo + hi) * 0.5;
+        if (track.inside(x + dx * mid, y + dy * mid)) lo = mid; else hi = mid;
+      }
+      return (lo + hi) * 0.5;
+    }
+    d = nd;
+  }
+  return max;
+}
+
+/** One fixed physics step for one car. `now` is the simulated time at the end of the step. */
+function stepCar(car, track, now) {
+  const dt = CFG.dt;
+  const cosH = Math.cos(car.h), sinH = Math.sin(car.h);
+
+  const nr = RAY_COS.length;
+  for (let k = 0; k < nr; k++) {
+    const dx = cosH * RAY_COS[k] - sinH * RAY_SIN[k];
+    const dy = sinH * RAY_COS[k] + cosH * RAY_SIN[k];
+    const d = castRay(track, car.x, car.y, dx, dy);
+    car.rays[k] = d;
+    car.inp[k] = d / CFG.rayMax;
+  }
+  const vf0 = car.vx * cosH + car.vy * sinH;
+  car.inp[nr] = Math.min(1.2, Math.max(0, vf0 / CFG.vmax));
+  forward(car.genome, car.inp);
+  const steer = outBuf[0], thr = outBuf[1];
+
+  // Bicycle-style steering; the steering angle shrinks with speed.
+  const sa = steer * CFG.maxSteer / (1 + (vf0 / CFG.steerSpeedRef) ** 2);
+  car.h += vf0 * Math.tan(sa) / CFG.wheelbase * dt;
+
+  // Velocity keeps its world direction while the body turns, so sideways slip appears and is damped by tyre grip.
+  const c = Math.cos(car.h), s = Math.sin(car.h);
+  let vf = car.vx * c + car.vy * s;
+  let vl = -car.vx * s + car.vy * c;
+  let a = (thr >= 0 ? thr * CFG.accel : thr * CFG.brake) - (CFG.accel / CFG.vmax) * vf;
+  if (vf > 0) a -= CFG.roll;
+  vf += a * dt;
+  if (vf < 0) vf = 0;
+  vl *= GRIP_DECAY;
+  car.vx = c * vf - s * vl;
+  car.vy = s * vf + c * vl;
+  car.x += car.vx * dt;
+  car.y += car.vy * dt;
+
+  const hl = CFG.carLen / 2, hw = CFG.carWid / 2;
+  const fx = c * hl, fy = s * hl, sx = -s * hw, sy = c * hw;
+  if (!track.inside(car.x + fx + sx, car.y + fy + sy) || !track.inside(car.x + fx - sx, car.y + fy - sy) ||
+      !track.inside(car.x - fx + sx, car.y - fy + sy) || !track.inside(car.x - fx - sx, car.y - fy - sy)) {
+    car.alive = false; car.vx = 0; car.vy = 0;
+    return;
+  }
+
+  // Progress: track the nearest centerline sample in a small window; prog only ever grows.
+  const N = track.N;
+  let bi = car.idx, bd = Infinity;
+  for (let o = -4; o <= 12; o++) {
+    let j = car.idx + o;
+    if (j < 0) j += N; else if (j >= N) j -= N;
+    const dx = car.x - track.xs[j], dy = car.y - track.ys[j];
+    const d = dx * dx + dy * dy;
+    if (d < bd) { bd = d; bi = j; }
+  }
+  let diff = bi - car.idx;
+  if (diff > N / 2) diff -= N; else if (diff < -N / 2) diff += N;
+  car.idx = bi;
+  car.unr += diff;
+  if (car.unr > car.prog) car.prog = car.unr;
+
+  if ((car.prog - car.mark) * track.spacing >= CFG.stallDist) {
+    car.mark = car.prog; car.stall = 0;
+  } else {
+    car.stall += dt;
+    if (car.stall >= CFG.stallTime) { car.alive = false; car.vx = 0; car.vy = 0; return; }
+  }
+
+  // Finish: crossing the start line plane again after the whole lap; time is interpolated inside the step.
+  const sNow = (car.x - track.xs[0]) * track.tx[0] + (car.y - track.ys[0]) * track.ty[0];
+  if (car.sPrev < 0 && sNow >= 0) car.crossT = now - dt + dt * (-car.sPrev) / (sNow - car.sPrev);
+  car.sPrev = sNow;
+  if (car.prog >= N - 3 && sNow >= 0) {
+    car.finished = true; car.alive = false;
+    car.time = car.crossT >= 0 ? car.crossT : now;
+    car.vx = 0; car.vy = 0;
+  }
+}
+
+/* ============================== Evolution ============================== */
+
+function isBetter(a, b) {
+  if (a.finished !== b.finished) return a.finished;
+  if (a.finished) return a.time < b.time;
+  return a.prog > b.prog;
+}
+
+function compareCars(a, b) {
+  if (isBetter(a, b)) return -1;
+  if (isBetter(b, a)) return 1;
+  return a.index - b.index;
+}
+
+function mutate(g, rng, rate, sigma) {
+  const c = g.slice();
+  for (let k = 0; k < c.length; k++) {
+    if (rng() < rate) {
+      let v = c[k] + gauss(rng) * sigma;
+      if (v > 8) v = 8; else if (v < -8) v = -8;
+      c[k] = v;
+    }
+  }
+  return c;
+}
+
+function crossover(a, b, rng) {
+  const c = new Float64Array(a.length);
+  for (let k = 0; k < c.length; k++) c[k] = rng() < 0.5 ? a[k] : b[k];
+  return c;
+}
+
+/** pool[0] is always the best-ever genome and goes on unchanged as car 0. */
+function breed(pool) {
+  const s = sim, rng = s.rng, elite = pool[0];
+  const attack = s.phase === 'attack';
+  const sets = attack ? MUT_ATTACK : MUT_LEARN;
+  const boost = attack ? 1 : 1 + Math.min(2, s.stagnation * 0.15);
+  const out = [elite.slice()];
+  for (let i = 1; i < CFG.carCount; i++) {
+    const m = sets[(i - 1) % sets.length];
+    let base = elite;
+    if (pool.length > 1 && i % 3 === 0) {
+      base = crossover(pool[Math.floor(rng() * pool.length)], pool[Math.floor(rng() * pool.length)], rng);
+    }
+    out.push(mutate(base, rng, m.rate, m.sigma * boost));
+  }
+  return out;
+}
+
+function buildPool(ranked, improved) {
+  const s = sim;
+  if (s.phase === 'attack') {
+    const pool = [s.bestEver.genome];
+    for (const c of ranked) {
+      if (!c.finished || pool.length >= 4) break;
+      if (c.genome !== pool[0]) pool.push(c.genome);
+    }
+    return pool;
+  }
+  if (improved) return ranked.slice(0, 4).map(c => c.genome);
+  return [s.bestEver.genome];
+}
+
+/* ============================== Simulation state ============================== */
+
+/** @type {any} */
+let sim = null;
+let paused = false;
+let speed = 1;          // 1, 2, 5 or 'ff'
+let acc = 0;
+
+function initSim(seed) {
+  const rng = createRng(seed);
+  const track = generateTrack(rng);
+  sim = {
+    seed, rng, track, cars: [], gen: 1, steps: 0, aliveCount: 0, genBestProg: 0,
+    phase: 'learning', status: 'running', bestEver: null, stagnation: 0,
+    history: [], rounds: [], firstFinishGen: null, replay: null,
+  };
+  const pop = [];
+  for (let i = 0; i < CFG.carCount; i++) pop.push(randomGenome(rng));
+  startGeneration(pop);
+  acc = 0;
+  el.modal.classList.add('hidden');
+  el.banner.classList.add('hidden');
+  layout();
+}
+
+function startGeneration(genomes) {
+  const s = sim;
+  s.cars = genomes.map((g, i) => createCar(g, s.track, i));
+  s.steps = 0;
+  s.aliveCount = s.cars.length;
+  s.genBestProg = -CFG.startBehind;
+}
+
+function stepWorld() {
+  const s = sim;
+  s.steps++;
+  const now = s.steps * CFG.dt;
+  let alive = 0;
+  for (const car of s.cars) {
+    if (!car.alive) continue;
+    stepCar(car, s.track, now);
+    if (car.alive) alive++;
+    if (car.prog > s.genBestProg) s.genBestProg = car.prog;
+  }
+  s.aliveCount = alive;
+  if (alive === 0) endGeneration();
+}
+
+function endGeneration() {
+  const s = sim, N = s.track.N;
+  for (const c of s.cars) c.fit = Math.max(0, c.prog) / s.track.cpStep;
+  const ranked = s.cars.slice().sort(compareCars);
+  const best = ranked[0];
+  const finishers = ranked.filter(c => c.finished);
+
+  s.history.push({ pct: best.finished ? 100 : Math.min(100, Math.max(0, best.prog) / N * 100), finished: best.finished });
+  drawChart();
+
+  let improved = false;
+  if (!s.bestEver || isBetter(best, s.bestEver)) {
+    s.bestEver = { genome: best.genome, finished: best.finished, time: best.time, prog: best.prog, gen: s.gen };
+    improved = true;
+  }
+  s.stagnation = improved ? 0 : s.stagnation + 1;
+
+  if (s.phase === 'learning') {
+    if (finishers.length > 0) {
+      s.phase = 'attack';
+      s.firstFinishGen = s.gen;
+      s.rounds.push({ gen: s.gen, time: finishers[0].time });
+    } else if (s.gen >= CFG.maxGenerations) {
+      s.status = 'failed';
+      showFailure();
+      return;
+    }
+  } else if (s.phase === 'attack') {
+    s.rounds.push({ gen: s.gen, time: finishers.length ? finishers[0].time : s.bestEver.time });
+    if (s.rounds.length >= 1 + CFG.attackRounds) {
+      s.phase = 'done';
+      s.status = 'result';
+      showResult();
+      return;
+    }
+  }
+
+  s.gen++;
+  startGeneration(breed(buildPool(ranked, improved)));
+}
+
+/* ============================== Replay ============================== */
+
+function startReplay() {
+  const s = sim;
+  if (!s.bestEver || !s.bestEver.finished) return;
+  s.replay = { car: createCar(s.bestEver.genome, s.track, 0), trail: [], steps: 0, ended: false, endedAt: 0 };
+  s.status = 'replay';
+  acc = 0;
+  el.modal.classList.add('hidden');
+  el.banner.classList.remove('hidden');
+}
+
+function stepReplay() {
+  const r = sim.replay;
+  r.steps++;
+  stepCar(r.car, sim.track, r.steps * CFG.dt);
+  if (r.steps % 3 === 0) r.trail.push(r.car.x, r.car.y);
+  if (!r.car.alive) {
+    r.trail.push(r.car.x, r.car.y);
+    r.ended = true;
+    r.endedAt = performance.now();
+  }
+}
+
+function backToResults() {
+  sim.status = 'result';
+  sim.replay = null;
+  el.banner.classList.add('hidden');
+  showResult();
+}
+
+/* ============================== UI: DOM ============================== */
+
+const $ = id => document.getElementById(id);
+const el = {
+  canvas: $('view'), hud: $('hud'), modal: $('modal'), banner: $('banner'), bannerText: $('bannerText'),
+  seed: $('hSeed'), seedHint: $('hSeedHint'), phase: $('hPhase'), gen: $('hGen'), alive: $('hAlive'),
+  genProg: $('hGenProg'), allProg: $('hAllProg'), time: $('hTime'), chart: $('chart'),
+  pause: $('pauseBtn'), newBtn: $('newBtn'), speedGrp: $('speedGrp'),
+};
+const ctx = el.canvas.getContext('2d');
+const cache = document.createElement('canvas');
+let dpr = 1, cssW = 0, cssH = 0;
+const cam = { scale: 1, ox: 0, oy: 0 };
+
+const fmtTime = t => (t === null || t === undefined) ? '-' : t.toFixed(2) + ' s';
+
+function newTrack() {
+  paused = false;
+  el.pause.textContent = 'Pause';
+  initSim(randomSeed());
+}
+
+function showResult() {
+  const s = sim;
+  const times = s.rounds.map(r => r.time);
+  const best = Math.min(...times);
+  const bi = times.indexOf(best);
+  const rows = s.rounds.map((r, i) =>
+    '<tr' + (i === bi ? ' class="best"' : '') + '><td>Round ' + (i + 1) + (i === 0 ? ' (first finish)' : '') +
+    '</td><td>generation ' + r.gen + '</td><td>' + fmtTime(r.time) + '</td></tr>').join('');
+  el.modal.innerHTML =
+    '<h2>Result</h2>' +
+    '<p>The first car reached the goal in <b>generation ' + s.firstFinishGen + '</b> (' + fmtTime(s.rounds[0].time) + ').</p>' +
+    '<table>' + rows + '</table>' +
+    '<p>Overall best time: <b>' + fmtTime(best) + '</b> (round ' + (bi + 1) + ')</p>' +
+    '<div class="btns">' +
+    '<button class="on" data-act="replay">Replay fastest run</button>' +
+    '<button data-act="restart" title="Same seed, so the same run repeats exactly">Start over (same track)</button>' +
+    '<button data-act="new">New track</button></div>';
+  el.modal.classList.remove('hidden');
+}
+
+function showFailure() {
+  el.modal.innerHTML =
+    '<h2>Track not learned</h2>' +
+    '<p>No car reached the goal within ' + CFG.maxGenerations + ' generations on this track (seed ' + sim.seed + ').</p>' +
+    '<div class="btns"><button class="on" data-act="new">New track</button>' +
+    '<button data-act="restart">Start over (same track)</button></div>';
+  el.modal.classList.remove('hidden');
+}
+
+function onAction(act) {
+  if (act === 'replay') startReplay();
+  else if (act === 'restart') { paused = false; el.pause.textContent = 'Pause'; initSim(sim.seed); }
+  else if (act === 'new') newTrack();
+  else if (act === 'back') backToResults();
+}
+for (const box of [el.modal, el.banner]) {
+  box.addEventListener('click', e => {
+    const b = e.target.closest('button[data-act]');
+    if (b) onAction(b.dataset.act);
+  });
+}
+el.newBtn.addEventListener('click', newTrack);
+el.pause.addEventListener('click', togglePause);
+el.speedGrp.addEventListener('click', e => {
+  const b = e.target.closest('button[data-speed]');
+  if (!b) return;
+  const v = b.dataset.speed;
+  speed = v === 'ff' ? 'ff' : Number(v);
+  for (const x of el.speedGrp.querySelectorAll('button')) x.classList.toggle('on', x === b);
+});
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space' && e.target === document.body) { e.preventDefault(); togglePause(); }
+});
+function togglePause() {
+  paused = !paused;
+  el.pause.textContent = paused ? 'Resume' : 'Pause';
+}
+
+/* ============================== UI: HUD and chart ============================== */
+
+const hudCache = {};
+function setText(key, node, text) {
+  if (hudCache[key] !== text) { hudCache[key] = text; node.textContent = text; }
+}
+
+function updateHud() {
+  const s = sim, N = s.track.N;
+  const pct = p => Math.min(100, Math.max(0, p) / N * 100).toFixed(1) + ' %';
+  setText('seed', el.seed, String(s.seed));
+  setText('seedHint', el.seedHint, String(s.seed));
+  let phase;
+  if (s.status === 'replay') phase = 'Replay';
+  else if (s.status === 'failed') phase = 'Gave up';
+  else if (s.phase === 'learning') phase = '1 Learning';
+  else if (s.phase === 'attack') phase = '2 Time attack ' + s.rounds.length + '/' + CFG.attackRounds;
+  else phase = 'Finished';
+  setText('phase', el.phase, phase);
+  setText('gen', el.gen, s.gen + ' / ' + CFG.maxGenerations);
+  setText('alive', el.alive, s.status === 'replay' ? '1 / 1' : s.aliveCount + ' / ' + CFG.carCount);
+  setText('genProg', el.genProg, pct(s.genBestProg));
+  setText('allProg', el.allProg, s.bestEver ? pct(Math.max(s.bestEver.prog, s.genBestProg)) : pct(s.genBestProg));
+  setText('time', el.time, s.bestEver && s.bestEver.finished ? fmtTime(s.bestEver.time) : '-');
+  if (s.status === 'replay' && s.replay) {
+    const r = s.replay;
+    setText('banner', el.bannerText, r.ended
+      ? 'Replay finished: ' + fmtTime(r.car.time)
+      : 'Replaying fastest run (' + fmtTime(s.bestEver.time) + ')  t = ' + (r.steps * CFG.dt).toFixed(1) + ' s');
+  }
+}
+
+function drawChart() {
+  if (!sim) return;
+  const c = el.chart;
+  const w = c.clientWidth || 220, h = c.clientHeight || 84;
+  const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+  if (c.width !== pw) c.width = pw;
+  if (c.height !== ph) c.height = ph;
+  const g = c.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const padL = 26, padR = 6, padT = 6, padB = 6;
+  const iw = w - padL - padR, ih = h - padT - padB;
+  g.font = '10px system-ui, sans-serif';
+  g.textBaseline = 'middle';
+  g.fillStyle = '#8b97a6';
+  g.strokeStyle = 'rgba(255,255,255,.12)';
+  g.lineWidth = 1;
+  for (const v of [0, 50, 100]) {
+    const y = padT + ih * (1 - v / 100);
+    g.beginPath(); g.moveTo(padL, y); g.lineTo(w - padR, y); g.stroke();
+    g.fillText(String(v), 2, y);
+  }
+  const hist = sim.history, n = hist.length;
+  if (n === 0) return;
+  const xAt = i => padL + (n > 1 ? i / (n - 1) * iw : iw / 2);
+  const yAt = v => padT + ih * (1 - v / 100);
+  g.beginPath();
+  for (let i = 0; i < n; i++) { if (i === 0) g.moveTo(xAt(i), yAt(hist[i].pct)); else g.lineTo(xAt(i), yAt(hist[i].pct)); }
+  g.strokeStyle = '#6cc4ff';
+  g.lineWidth = 1.5;
+  g.stroke();
+  g.fillStyle = '#ffd23f';
+  for (let i = 0; i < n; i++) {
+    if (hist[i].finished) { g.beginPath(); g.arc(xAt(i), yAt(100), 2.5, 0, Math.PI * 2); g.fill(); }
+  }
+}
+
+/* ============================== Rendering ============================== */
+
+const CAR_COLORS = [];
+for (let i = 0; i < CFG.carCount; i++) CAR_COLORS.push('hsl(' + ((i * 137.5) % 360).toFixed(0) + ',70%,58%)');
+
+function layout() {
+  dpr = window.devicePixelRatio || 1;
+  cssW = window.innerWidth;
+  cssH = window.innerHeight;
+  el.canvas.width = Math.max(1, Math.round(cssW * dpr));
+  el.canvas.height = Math.max(1, Math.round(cssH * dpr));
+  cache.width = el.canvas.width;
+  cache.height = el.canvas.height;
+  if (!sim) return;
+  fitCamera();
+  drawStatic();
+  drawChart();
+}
+
+function fitCamera() {
+  const t = sim.track;
+  const narrow = cssW < 760;
+  const hr = el.hud.getBoundingClientRect();
+  const left = narrow ? 8 : hr.right + 12;
+  const top = narrow ? hr.bottom + 6 : 58;
+  const aw = Math.max(50, cssW - left - 10), ah = Math.max(50, cssH - top - 10);
+  const bw = t.bbox.maxX - t.bbox.minX, bh = t.bbox.maxY - t.bbox.minY;
+  cam.scale = Math.min(aw / bw, ah / bh);
+  cam.ox = left + (aw - bw * cam.scale) / 2 - t.bbox.minX * cam.scale;
+  cam.oy = top + (ah - bh * cam.scale) / 2 - t.bbox.minY * cam.scale;
+}
+
+function worldTransform(g) {
+  const m = dpr * cam.scale;
+  g.setTransform(m, 0, 0, m, dpr * cam.ox, dpr * cam.oy);
+}
+
+function drawStatic() {
+  const t = sim.track, g = cache.getContext('2d'), N = t.N;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalAlpha = 1;
+  g.fillStyle = '#0f1a14';
+  g.fillRect(0, 0, cache.width, cache.height);
+  worldTransform(g);
+
+  g.beginPath();
+  for (let i = 0; i < N; i++) { if (i === 0) g.moveTo(t.lx[i], t.ly[i]); else g.lineTo(t.lx[i], t.ly[i]); }
+  g.closePath();
+  for (let i = 0; i < N; i++) { if (i === 0) g.moveTo(t.rx[i], t.ry[i]); else g.lineTo(t.rx[i], t.ry[i]); }
+  g.closePath();
+  g.fillStyle = '#3b414b';
+  g.fill('evenodd');
+  g.lineWidth = 3;
+  g.strokeStyle = '#d8352a';
+  g.stroke();
+  g.setLineDash([9, 9]);
+  g.strokeStyle = '#f4f4f4';
+  g.stroke();
+  g.setLineDash([]);
+
+  g.beginPath();
+  for (let i = 0; i < N; i++) { if (i === 0) g.moveTo(t.xs[i], t.ys[i]); else g.lineTo(t.xs[i], t.ys[i]); }
+  g.closePath();
+  g.lineWidth = 1.2;
+  g.strokeStyle = 'rgba(255,255,255,.22)';
+  g.setLineDash([14, 16]);
+  g.stroke();
+  g.setLineDash([]);
+
+  // Checkered start/finish line.
+  const W = CFG.trackWidth, q = W / 8, d = q * 0.75;
+  const px = t.xs[0], py = t.ys[0], ux = t.tx[0], uy = t.ty[0], vx = t.nx[0], vy = t.ny[0];
+  for (let r = 0; r < 2; r++) {
+    for (let k = 0; k < 8; k++) {
+      const a0 = -W / 2 + k * q, a1 = a0 + q, b0 = (r - 1) * d, b1 = r * d;
+      g.fillStyle = ((k + r) & 1) ? '#f4f4f4' : '#111';
+      g.beginPath();
+      g.moveTo(px + vx * a0 + ux * b0, py + vy * a0 + uy * b0);
+      g.lineTo(px + vx * a1 + ux * b0, py + vy * a1 + uy * b0);
+      g.lineTo(px + vx * a1 + ux * b1, py + vy * a1 + uy * b1);
+      g.lineTo(px + vx * a0 + ux * b1, py + vy * a0 + uy * b1);
+      g.closePath();
+      g.fill();
+    }
+  }
+}
+
+function drawCar(car, fill, alpha, outline) {
+  const c = Math.cos(car.h), s = Math.sin(car.h), m = dpr * cam.scale;
+  ctx.setTransform(m * c, m * s, -m * s, m * c, dpr * (cam.ox + cam.scale * car.x), dpr * (cam.oy + cam.scale * car.y));
+  ctx.globalAlpha = alpha;
+  const L = CFG.carLen, Wd = CFG.carWid;
+  ctx.fillStyle = fill;
+  ctx.fillRect(-L / 2, -Wd / 2, L, Wd);
+  ctx.fillStyle = 'rgba(0,0,0,.45)';
+  ctx.fillRect(L * 0.08, -Wd / 2 + 1.6, L * 0.24, Wd - 3.2);
+  if (outline) {
+    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = '#ffffff';
+    ctx.strokeRect(-L / 2, -Wd / 2, L, Wd);
+  }
+}
+
+function drawRays(car) {
+  worldTransform(ctx);
+  ctx.globalAlpha = 1;
+  ctx.lineWidth = 1.2 / cam.scale;
+  ctx.strokeStyle = 'rgba(255,225,90,.85)';
+  ctx.fillStyle = '#ff5a4d';
+  const r = 2.2 / cam.scale;
+  ctx.beginPath();
+  for (let k = 0; k < RAY_COS.length; k++) {
+    const dx = Math.cos(car.h) * RAY_COS[k] - Math.sin(car.h) * RAY_SIN[k];
+    const dy = Math.sin(car.h) * RAY_COS[k] + Math.cos(car.h) * RAY_SIN[k];
+    ctx.moveTo(car.x, car.y);
+    ctx.lineTo(car.x + dx * car.rays[k], car.y + dy * car.rays[k]);
+  }
+  ctx.stroke();
+  for (let k = 0; k < RAY_COS.length; k++) {
+    const dx = Math.cos(car.h) * RAY_COS[k] - Math.sin(car.h) * RAY_SIN[k];
+    const dy = Math.sin(car.h) * RAY_COS[k] + Math.cos(car.h) * RAY_SIN[k];
+    ctx.beginPath();
+    ctx.arc(car.x + dx * car.rays[k], car.y + dy * car.rays[k], r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function render() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.drawImage(cache, 0, 0);
+  const s = sim;
+
+  if (s.status === 'replay' && s.replay) {
+    const r = s.replay;
+    worldTransform(ctx);
+    ctx.globalAlpha = 0.8;
+    ctx.lineWidth = 2 / cam.scale;
+    ctx.strokeStyle = '#5df28a';
+    ctx.beginPath();
+    for (let i = 0; i < r.trail.length; i += 2) {
+      if (i === 0) ctx.moveTo(r.trail[0], r.trail[1]); else ctx.lineTo(r.trail[i], r.trail[i + 1]);
+    }
+    ctx.stroke();
+    if (r.car.alive) drawRays(r.car);
+    drawCar(r.car, '#ffd23f', 1, true);
+    ctx.globalAlpha = 1;
+    return;
+  }
+
+  let leader = null;
+  for (const car of s.cars) {
+    if (car.alive && (leader === null || car.prog > leader.prog)) leader = car;
+  }
+  for (const car of s.cars) if (!car.alive && !car.finished) drawCar(car, CAR_COLORS[car.index], 0.18, false);
+  for (const car of s.cars) if (car.finished) drawCar(car, '#5df28a', 1, false);
+  for (const car of s.cars) if (car.alive && car !== leader) drawCar(car, CAR_COLORS[car.index], 0.9, false);
+  if (leader) {
+    drawRays(leader);
+    drawCar(leader, '#ffd23f', 1, true);
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* ============================== Main loop ============================== */
+
+let lastTs = performance.now();
+
+function runSteps(n, fn, status) {
+  for (let i = 0; i < n && sim.status === status; i++) fn();
+}
+
+function advance(dtReal) {
+  const s = sim;
+  if (s.status !== 'running' && s.status !== 'replay') return;
+  const running = s.status === 'running';
+  const fn = running ? stepWorld : stepReplay;
+  const status = s.status;
+  if (!running && s.replay.ended) {
+    if (performance.now() - s.replay.endedAt > 2500) backToResults();
+    return;
+  }
+  if (speed === 'ff') {
+    if (running) {
+      const t0 = performance.now();
+      let n = 0;
+      do { fn(); n++; } while (sim.status === status && ((n & 7) !== 0 || performance.now() - t0 < 12));
+    } else {
+      runSteps(60, fn, status);
+    }
+  } else {
+    acc += dtReal * speed;
+    let n = Math.floor(acc / CFG.dt);
+    acc -= n * CFG.dt;
+    if (n > 400) n = 400;
+    runSteps(n, fn, status);
+  }
+}
+
+function frame(ts) {
+  requestAnimationFrame(frame);
+  const dtReal = Math.min(100, ts - lastTs) / 1000;
+  lastTs = ts;
+  if (!paused) advance(dtReal);
+  render();
+  updateHud();
+}
+
+window.addEventListener('resize', layout);
+
+(function boot() {
+  const fromUrl = seedFromUrl();
+  initSim(fromUrl !== null ? fromUrl : randomSeed());
+  requestAnimationFrame(frame);
+})();
+
+})();
+</script>
+</body>
+</html>
