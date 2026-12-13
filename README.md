@@ -247,6 +247,25 @@ PR and behaves as before. Branch protection is unchanged.
 `/bench-run` batch mode passes the flag in its final merge step, and `--dry-run`
 shows what it would post.
 
+*Manual status exception (single `/bench-run` result PR).* A single run has no
+batch merge step, so its PR stays unmergeable on the missing
+`orchestrai/review` context, and `gh pr merge --admin` is refused for the same
+reason. A maintainer with write access can post the status by hand on the PR's
+head commit, once CI is green and the diff is only the run's own result and
+meta files:
+
+```
+gh api repos/<owner>/<repo>/statuses/$(gh pr view <PR> --json headRefOid -q .headRefOid) \
+  -f state=success -f context=orchestrai/review \
+  -f description="one-shot result exception: manual override"
+```
+
+then `gh pr merge <PR> --squash --delete-branch`. The status belongs to that
+commit only, so a later push needs it posted again, and the description keeps
+the override visible in the PR history. An agent session does this only when
+the maintainer explicitly asks for it in that session; the `/bench-run` skill
+itself never merges and never posts statuses.
+
 ## Harness: grading results with `grade.py`
 
 `harness/grade.py` grades results retroactively — it never generates new
