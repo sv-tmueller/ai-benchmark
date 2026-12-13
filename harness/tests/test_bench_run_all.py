@@ -915,7 +915,7 @@ class BatchCase(FakeClaudeCase):
 class ArmDataTest(unittest.TestCase):
     def test_arm_prompts_match_the_readme_ledger_in_order(self):
         self.assertEqual(list(bra.ARM_PROMPTS), [pid for pid, _ in readme_ledger()])
-        self.assertEqual(len(bra.ARM_PROMPTS), 14)
+        self.assertEqual(len(bra.ARM_PROMPTS), 15)
 
     def test_each_arm_prompt_has_one_toml_with_prefix_and_save_as_and_no_images_or_grading(self):
         import tomllib
@@ -963,7 +963,7 @@ class SelectionParseTest(unittest.TestCase):
 
     def test_a_single_number_a_list_and_a_range(self):
         for text, want in (("2", arm(2)), ("1,4,7", arm(1, 4, 7)), ("3-6", arm(3, 4, 5, 6)),
-                           ("1,3-5", arm(1, 3, 4, 5)), ("14", arm(14)), ("1-14", bra.ARM_PROMPTS)):
+                           ("1,3-5", arm(1, 3, 4, 5)), ("15", arm(15)), ("1-15", bra.ARM_PROMPTS)):
             with self.subTest(text=text):
                 self.assertEqual(bra.parse_selection(text), want)
 
@@ -978,7 +978,7 @@ class SelectionParseTest(unittest.TestCase):
         self.assertEqual(bra.parse_selection("4-4"), arm(4))
 
     def test_every_malformed_or_out_of_range_answer_is_rejected(self):
-        for text in ("", "   ", "0", "15", "3-15", "0-3", "6-3", "1,,2", "1,", ",1", "-3", "3-",
+        for text in ("", "   ", "0", "16", "3-16", "0-3", "6-3", "1,,2", "1,", ",1", "-3", "3-",
                      "1-2-3", "all,3", "3,all", "1 3", "1.5", "x", "game-melon-jelly",
                      "first three", "٣", "1-٣", "１", "99999999999999999999",
                      "1" * 5000, "all all", "1;2", "1-"):
@@ -988,9 +988,9 @@ class SelectionParseTest(unittest.TestCase):
 
     def test_a_selection_error_is_a_value_error_with_a_reason(self):
         with self.assertRaises(ValueError) as ctx:
-            bra.parse_selection("15")
+            bra.parse_selection("16")
         self.assertIsInstance(ctx.exception, bra.SelectionError)
-        self.assertIn("15", str(ctx.exception))
+        self.assertIn("16", str(ctx.exception))
 
 
 class SelectModeTest(BatchCase):
@@ -1012,14 +1012,14 @@ class SelectModeTest(BatchCase):
         self.assertEqual(out, "prompts: game-melon-jelly,game-minecraft\n")
 
     def test_selecting_everything_prints_prompts_all(self):
-        for answer in ("all", "ALL", "1-14", "14,1-13"):
+        for answer in ("all", "ALL", "1-15", "15,1-14"):
             with self.subTest(answer=answer):
                 code, out = self.batch("--select", answer)
                 self.assertEqual((code, out), (0, "prompts: all\n"))
         self.assert_read_only()
 
     def test_an_empty_or_unparseable_answer_is_invalid_with_exit_3(self):
-        for answer in ("", "x", "15", "first three"):
+        for answer in ("", "x", "16", "first three"):
             with self.subTest(answer=answer):
                 code, out = self.batch("--select", answer)
                 self.assertEqual(code, 3, out)
@@ -1051,12 +1051,12 @@ class ListModeTest(BatchCase):
                      for n, p in prs]
         self.git.save(st)
 
-    def test_it_prints_a_header_and_fourteen_numbered_prompts_in_arm_order(self):
+    def test_it_prints_a_header_and_fifteen_numbered_prompts_in_arm_order(self):
         code, out = self.batch("--list")
         self.assertEqual(code, 0, out)
         lines = out.splitlines()
-        self.assertEqual(lines[0], "arm: 14 prompts for claude-fable-5-2 at effort high")
-        self.assertEqual(len(lines), 15)
+        self.assertEqual(lines[0], "arm: 15 prompts for claude-fable-5-2 at effort high")
+        self.assertEqual(len(lines), 16)
         self.assertEqual(self.rows(out), [(str(i), pid, "no result")
                                           for i, pid in enumerate(bra.ARM_PROMPTS, 1)])
         self.assertEqual(lines[1], " 1. game-melon-jelly  no result")
@@ -1145,7 +1145,7 @@ class SubsetRunTest(BatchCase):
         self.assertEqual(self.called_ids(), ["game-melon-jelly", "game-minecraft"])
         self.assertIn("[1/2] game-melon-jelly  running ...", out)
         self.assertIn("[2/2] game-minecraft  pr-opened #2", out)
-        self.assertNotIn("/14]", out)
+        self.assertNotIn("/15]", out)
 
     def test_the_report_lists_only_the_selected_prompts_and_counts_them(self):
         _, out = self.batch("--prompts", self.CHOSEN)
@@ -1183,7 +1183,7 @@ class SubsetRunTest(BatchCase):
         code, out = self.batch("--prompts", "all")
         self.assertEqual(code, 0, out)
         self.assertEqual(self.called_ids(), list(bra.ARM_PROMPTS))
-        self.assertIn("[14/14] servicenow-loaner-request", out)
+        self.assertIn("[15/15] servicenow-loaner-request", out)
 
     def test_a_repeated_id_starts_one_child(self):
         self.batch("--prompts", "game-melon-jelly,game-melon-jelly")
@@ -1221,7 +1221,7 @@ class SubsetRunTest(BatchCase):
 
     def test_the_dry_run_with_prompts_all_shows_the_whole_arm(self):
         _, out = self.batch("--dry-run", "--prompts", "all")
-        self.assertEqual(len(re.findall(r"(?m)^prompt ", out)), 14)
+        self.assertEqual(len(re.findall(r"(?m)^prompt ", out)), 15)
 
 
 class RejectedPromptsTest(BatchCase):
@@ -1239,7 +1239,7 @@ class RejectedPromptsTest(BatchCase):
 
     def test_an_unknown_id_is_named_in_the_stop_line(self):
         _, out = self.batch("--prompts", "game-melon-jelly,game-unknown")
-        self.assertIn("STOP: game-unknown is not one of the 14 arm prompts", out)
+        self.assertIn("STOP: game-unknown is not one of the 15 arm prompts", out)
 
     def test_an_empty_value_does_not_quietly_mean_the_whole_arm(self):
         code, out = self.batch("--prompts", "")
@@ -1331,7 +1331,7 @@ class BatchPreflightTest(BatchCase):
         (self.repo / "scratch.txt").write_text("x")
         code, out = self.batch()
         self.assertEqual(code, 0, out)
-        self.assertEqual(len(self.calls()), 14)
+        self.assertEqual(len(self.calls()), 15)
 
     def test_modified_tracked_file_stops_before_any_child(self):
         self.git.set_main(dirty_tracked=["README.md"])
@@ -1345,7 +1345,7 @@ class BatchPreflightTest(BatchCase):
 
 
 class BatchLoopTest(BatchCase):
-    def test_a_clean_run_attempts_all_fourteen_in_order_and_reports_each_pr(self):
+    def test_a_clean_run_attempts_all_fifteen_in_order_and_reports_each_pr(self):
         code, out = self.batch()
         self.assertEqual(code, 0, out)
         self.assertEqual(self.called_ids(), list(bra.ARM_PROMPTS))
@@ -1363,7 +1363,7 @@ class BatchLoopTest(BatchCase):
 
     def test_progress_lines_come_before_the_report(self):
         _, out = self.batch()
-        first_progress = out.index("[1/14] game-melon-jelly")
+        first_progress = out.index("[1/15] game-melon-jelly")
         self.assertLess(first_progress, out.index("game-melon-jelly  pr-opened"))
 
     def test_prompt_on_origin_main_is_skipped(self):
@@ -1372,7 +1372,7 @@ class BatchLoopTest(BatchCase):
         self.git.save(st)
         code, out = self.batch()
         self.assertNotIn("game-melon-jelly", self.called_ids())
-        self.assertEqual(len(self.calls()), 13)
+        self.assertEqual(len(self.calls()), 14)
         self.assertEqual(self.report_lines(out)["game-melon-jelly"][0], "skipped: on origin/main")
 
     def test_a_result_at_another_effort_level_is_not_a_reason_to_skip(self):
@@ -1381,7 +1381,7 @@ class BatchLoopTest(BatchCase):
         self.git.save(st)
         _, out = self.batch()
         self.assertIn("game-melon-jelly", self.called_ids())
-        self.assertEqual(len(self.calls()), 14)
+        self.assertEqual(len(self.calls()), 15)
 
     def test_the_report_names_the_model_and_the_effort_level(self):
         _, out = self.batch()
@@ -1435,7 +1435,7 @@ class BatchLoopTest(BatchCase):
         self.assertIn("run void", rep["scene-meridian-launch"][0])
         self.assertEqual(rep["scene-sunset-ocean"][0], "failed: error_during_execution")
         self.assertTrue(rep["game-horror-house"][0].startswith("pr-opened"))
-        self.assertEqual(len(rep), 14)
+        self.assertEqual(len(rep), 15)
         self.assertNotEqual(code, 0)
 
     def test_denied_tool_names_and_a_model_mismatch_are_reported_without_content(self):
@@ -1452,7 +1452,7 @@ class BatchLoopTest(BatchCase):
 
     def test_counts_and_log_folder_are_reported(self):
         _, out = self.batch()
-        self.assertRegex(out, r"(?m)^pr-opened: 14$")
+        self.assertRegex(out, r"(?m)^pr-opened: 15$")
         self.assertIn("log folder: %s" % (self.dir / "logs"), out)
         self.assertTrue((self.dir / "logs" / "game-melon-jelly.json").exists())
 
@@ -1479,7 +1479,7 @@ class BatchCleanupTest(BatchCase):
             "json": result_json("run void, re-run in a fresh session"),
             "effects": {"write": ["{target}"]}}})
         code, out = self.batch()
-        self.assertEqual(len(self.calls()), 14)
+        self.assertEqual(len(self.calls()), 15)
         name = Path(self.targets["game-melon-jelly"]).name
         moved = self.dir / "logs" / "leftovers" / "game-melon-jelly" / name
         self.assertTrue(moved.is_file())
@@ -1489,7 +1489,7 @@ class BatchCleanupTest(BatchCase):
     def test_a_clean_worktree_on_a_feature_branch_is_detached_at_origin_main_again(self):
         self.set_children(by_prompt={"game-melon-jelly": {"effects": {"branch": "feat/9-x"}}})
         self.batch()
-        self.assertEqual(len(self.calls()), 14)
+        self.assertEqual(len(self.calls()), 15)
         self.assertEqual(self.calls()[0]["start_tree"]["branch"], "")
         self.assertEqual(self.calls()[1]["start_tree"]["branch"], "")  # after the feat/9-x child
         self.assertIn(["git", "switch", "--detach", "origin/main"], self.git.calls_in(self.wt))
@@ -1533,7 +1533,7 @@ class WorktreeCreationTest(BatchCase):
     def test_every_child_runs_in_the_worktree_named_after_the_run_tag(self):
         self.batch()
         self.assertEqual(self.wt.name, "bench-run-claude_fable_5_2_high")
-        self.assertEqual(len(self.calls()), 14)
+        self.assertEqual(len(self.calls()), 15)
         for call in self.calls():
             self.assertEqual(Path(call["cwd"]).resolve(), self.wt.resolve())
 
@@ -1613,12 +1613,12 @@ class WorktreeLockTest(BatchCase):
         self.hold(self.wt_for("max"))
         code, out = self.batch()
         self.assertEqual(code, 0, out)
-        self.assertEqual(len(self.calls()), 14)
+        self.assertEqual(len(self.calls()), 15)
 
     def test_the_lock_fd_is_passed_to_every_child(self):
         with mock.patch.object(bra, "launch", wraps=bra.launch) as launch:
             self.batch()
-        self.assertEqual(launch.call_count, 14)
+        self.assertEqual(launch.call_count, 15)
         for call in launch.call_args_list:
             (fd,) = call.kwargs["pass_fds"]
             self.assertIsInstance(fd, int)
@@ -1982,7 +1982,7 @@ class RunMetricsBatchTest(BatchCase):
     def test_each_opened_pr_gets_one_run_file_commit_on_its_own_branch(self):
         self.batch()
         puts = self.puts()
-        self.assertEqual(len(puts), 14)
+        self.assertEqual(len(puts), 15)
         prs = self.git.state()["prs"]
         for pid, put in zip(bra.ARM_PROMPTS, puts):
             target = self.targets[pid]
@@ -2034,8 +2034,8 @@ class RunMetricsBatchTest(BatchCase):
         self.set_children(default={"json": result_json("done", usage=zero, total_cost_usd=0)})
         _, out = self.batch()
         self.assertEqual(self.puts(), [])
-        self.assertEqual(len(self.calls()), 14)
-        self.assertEqual(len(self.edits()), 14)
+        self.assertEqual(len(self.calls()), 15)
+        self.assertEqual(len(self.edits()), 15)
         for edit in self.edits():
             self.assertIn("Unavailable: the JSON output of the batch session", edit["body"])
             self.assertNotIn("| Input |", edit["body"])
@@ -2047,7 +2047,7 @@ class RunMetricsBatchTest(BatchCase):
         self.set_children(default={"json": result_json("done", usage=None)})
         self.git.set_shared(gh_fail={"edit": "HTTP 502: bad gateway\nsecond line\n"})
         _, out = self.batch()
-        self.assertEqual(len(self.calls()), 14)
+        self.assertEqual(len(self.calls()), 15)
         self.assertEqual(self.one_note(out), "pr-opened #1 (run metrics unavailable, "
                                              "PR description not updated: HTTP 502: bad gateway)")
 
@@ -2102,7 +2102,7 @@ class RunMetricsBatchTest(BatchCase):
                 self.assertEqual(code, clean_code)
                 self.assertEqual(self.called_ids(), list(bra.ARM_PROMPTS))
                 self.assertEqual(self.puts(), [])
-                self.assertEqual(len(self.edits()), 14)
+                self.assertEqual(len(self.edits()), 15)
                 for edit in self.edits():
                     self.assertIn("Unavailable:", edit["body"])
                 rep = self.report_lines(out)
@@ -2118,8 +2118,8 @@ class RunMetricsBatchTest(BatchCase):
         code, out = self.batch()
         self.assertEqual(code, clean_code)
         self.assertEqual(self.called_ids(), list(bra.ARM_PROMPTS))
-        self.assertEqual(len(self.puts()), 14)
-        self.assertEqual(len(self.edits()), 13)
+        self.assertEqual(len(self.puts()), 15)
+        self.assertEqual(len(self.edits()), 14)
         prs = self.git.state()["prs"]
         self.assertEqual(prs[0]["body"], "text \ud800 SECRET\n\nCloses #1\n")  # never altered to fit
         rep = self.report_lines(out)
@@ -2146,7 +2146,7 @@ class RunMetricsBatchTest(BatchCase):
             code, out = self.batch()
         self.assertEqual(code, clean_code)
         self.assertEqual(self.called_ids(), list(bra.ARM_PROMPTS))
-        self.assertEqual(len(self.puts()), 14)
+        self.assertEqual(len(self.puts()), 15)
         self.assertEqual(self.edits(), [])
         self.assertEqual(self.one_note(out), "pr-opened #1 (run file added, PR description not updated: "
                                              "RuntimeError)")
@@ -2189,7 +2189,7 @@ class RunMetricsBatchTest(BatchCase):
         self.assertEqual(code, clean_code)
         self.assertEqual(self.called_ids(), list(bra.ARM_PROMPTS))
         self.assertEqual(self.puts(), [])
-        self.assertEqual(len(self.edits()), 14)
+        self.assertEqual(len(self.edits()), 15)
         self.assertEqual(self.one_note(out), "pr-opened #1 (STOP: odd; denied: Read; "
                                              "run metrics unavailable: RuntimeError)")
         self.assertNotIn("SECRET", out)
@@ -2215,7 +2215,7 @@ class RunMetricsBatchTest(BatchCase):
                 self.assertEqual(code, clean_code)
                 self.assertEqual(self.called_ids(), list(bra.ARM_PROMPTS))
                 self.assertEqual(self.one_note(out), "pr-opened #1 (%s)" % note)
-                self.assertEqual((len(self.puts()), len(self.edits())), (14 * puts, 14 * edits))
+                self.assertEqual((len(self.puts()), len(self.edits())), (15 * puts, 15 * edits))
                 self.assertIn("worktree: removed", out)
 
     def test_a_gh_timeout_without_usage_gives_the_unavailable_variant(self):
@@ -2331,7 +2331,7 @@ class RunMetricsBatchTest(BatchCase):
         denial = [{"tool_name": "Read", "tool_input": {"x": "SECRET"}}]
         self.set_children(default={"json": result_json("SECRET-DELIVERABLE", permission_denials=denial)})
         self.batch()
-        self.assertEqual(len(self.puts()), 14)
+        self.assertEqual(len(self.puts()), 15)
         for put in self.puts():
             self.assertNotIn("SECRET", put["content"] + put["message"])
         for edit in self.edits():
@@ -2458,7 +2458,7 @@ class MetricsNotePrintableTest(BatchCase):
         code, out = self.batch(stream=StrictStdout())
         self.assertEqual(code, clean_code)
         self.assertEqual(self.called_ids(), list(bra.ARM_PROMPTS))
-        self.assertEqual(len(self.git.state()["puts"]), 13)
+        self.assertEqual(len(self.git.state()["puts"]), 14)
         rep = self.report_lines(out)
         self.assertRegex(rep["game-melon-jelly"][0],
                          r"^pr-opened #1 \(run file not added: branch feat/9-.* is not this result's branch\)$")

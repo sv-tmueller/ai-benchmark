@@ -360,7 +360,7 @@ class PromptTest(RepoCase):
         tomls = [p for p in sorted((REPO / "prompts").glob("*.toml"))
                  if not p.name.endswith(".fixtures.toml")
                  and not (REPO / "prompts" / (p.stem + ".fixtures.toml")).exists()]
-        self.assertEqual(len(tomls), 14)
+        self.assertEqual(len(tomls), 15)
         for path in tomls:
             with self.subTest(prompt=path.name):
                 pid = tomllib.loads(path.read_text(encoding="utf-8"))["id"]
