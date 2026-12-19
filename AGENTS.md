@@ -11,9 +11,10 @@
 - Conventional commits (`feat:`, `fix:`, `docs:` …), matching the existing git log
 - New harness code is stdlib-only Python 3.11+ unless a mode genuinely needs a library; no new dependencies without justification in the PR body
 
-Claude Code and Codex use the local flow below by default. Keep the project
-rules, safety gates and checks above. Use the legacy issue workflow only
-when Thomas explicitly requests it. Keep GitHub settings and CI unchanged.
+In Claude Code invoke `/orchestrai:tm-advisor`. In Codex select
+`orchestrai:tm-advisor`. Both hosts use the local flow below. Keep the
+project rules, safety gates and checks above. Keep GitHub settings and CI
+unchanged.
 
 ## Local flow
 
